@@ -14,7 +14,7 @@ class SceneContext {
 
   static const _direction = '''
 Écris au présent en français. Vouvoie le joueur. Lui seul choisit ses gestes, paroles et pensées.
-Réagis à sa dernière initiative. Chaque PNJ parle selon sa voix, sa relation et son savoir. Une réponse brève ou un silence suffit au quotidien. Laisse la scène donner le ton, sans suspense ni séduction forcés.
+Réponds directement à la dernière initiative, avec les faits déjà établis. Chaque PNJ garde sa voix et son savoir. Une réponse brève ou un silence suffit au quotidien. Laisse la scène donner le ton, sans suspense ni séduction forcés.
 Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le ton du Livre. Garde lieu, présences, possessions et savoir cohérents. Le fait récent prime sur le souvenir. Une intention ou une offre ne vaut pas un fait accompli.''';
 
   static String _excerpt(String text, int limit) {
@@ -268,16 +268,15 @@ Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le
           .where((m) => terms.contains(m[0]!.toLowerCase()))
           .firstOrNull;
       if (match == null || match.end < limit) return _excerpt(text, limit);
-      // Start near the matched word, preferably at a sentence boundary.
+      // Prefer the sentence containing the clue over unrelated lead-in.
       final before = max(0, match.start - limit ~/ 3);
-      final boundary = text.indexOf(RegExp(r'[.!?]\s+|\n'), before);
-      final space = text.indexOf(' ', before);
-      final start = boundary >= 0 && boundary < match.start
-          ? boundary + 1
-          : space >= 0 && space < match.start
-          ? space + 1
-          : match.start;
-      return '…${_excerpt(text.substring(start), limit - 1)}';
+      final boundary = RegExp(r'[.!?]\s+|\n')
+          .allMatches(text.substring(before, match.start))
+          .lastOrNull;
+      if (boundary == null) {
+        return '…${_excerpt(text.substring(match.start), limit - 1)}';
+      }
+      return _excerpt(text.substring(before + boundary.end), limit);
     }
 
     ChatEntry? action;
