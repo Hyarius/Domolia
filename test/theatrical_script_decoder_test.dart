@@ -78,6 +78,30 @@ void main() {
     expect(decoder.preview!.text, 'C’est urgent ?');
   });
 
+  test('narrator aliases start narration without swallowing the next SMS', () {
+    final events = parse(
+      '@Narrateur\nLe téléphone vibre.\n'
+      '@Camille\n> Dis toujours.\n'
+      '[CHARACTER:Narrator] L’écran s’éteint.',
+    ).cast<ChatLine>();
+    expect(events.map((line) => line.speaker), [
+      ChatSpeaker.narrator,
+      ChatSpeaker.character,
+      ChatSpeaker.narrator,
+    ]);
+    expect(events[0].text, 'Le téléphone vibre.');
+    expect(events[1].text, 'Dis toujours.');
+    expect(events[2].text, 'L’écran s’éteint.');
+  });
+
+  test('an overly long status does not discard a valid reply', () {
+    final events = parse('@Camille|${'a' * 51}\n> Dis toujours.');
+    final reply = events.single as ChatLine;
+    expect(reply.name, 'Camille');
+    expect(reply.status, isNull);
+    expect(reply.text, 'Dis toujours.');
+  });
+
   test('inline gesture from a local model starts a narrator block', () {
     final events = parse('@Liv\nHuit francs.\n* Liv tend la main. ---');
     expect((events.first as ChatLine).name, 'Liv');
