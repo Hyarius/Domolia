@@ -143,33 +143,35 @@ class _TheatricalLines {
       if (illustration.group(1)!.isNotEmpty) _append(illustration.group(1)!);
       return;
     }
+    final character = _character.firstMatch(trimmed);
+    final name = character?.group(1)?.trim();
+    final speakerKey = name?.toLowerCase();
     final narration = _narration.firstMatch(trimmed);
-    if (narration != null) {
+    final narratorAlias = speakerKey == 'narrateur' || speakerKey == 'narrator';
+    if (narration != null || narratorAlias) {
       _quotedName = null;
       _flush(output);
       _imageBlock = false;
       _speaker = ChatSpeaker.narrator;
       _name = 'Narrateur';
       _status = null;
-      if (narration.group(1)!.isNotEmpty) _append(narration.group(1)!);
+      final text = narration?.group(1) ?? character!.group(3)!;
+      if (text.isNotEmpty) _append(text);
       return;
     }
-    final character = _character.firstMatch(trimmed);
-    if (character != null) {
+    if (character != null && name != null) {
       _quotedName = null;
-      final name = character.group(1)!.trim();
-      final status = character.group(2)?.trim();
       if (name.isEmpty || name.length > 50 ||
-          {'vous', 'joueur', 'player', 'moi', 'narrateur', 'narrator'}
-              .contains(name.toLowerCase()) ||
-          (status != null && (status.isEmpty || status.length > 50))) {
+          {'vous', 'joueur', 'player', 'moi'}.contains(speakerKey)) {
         throw const FormatException('Personnage narratif invalide.');
       }
+      final status = character.group(2)?.trim();
       _flush(output);
       _imageBlock = false;
       _speaker = ChatSpeaker.character;
       _name = name;
-      _status = status;
+      _status = status != null && status.isNotEmpty && status.length <= 50
+          ? status : null;
       if (character.group(3)!.isNotEmpty) _append(character.group(3)!);
       return;
     }
