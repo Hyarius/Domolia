@@ -154,10 +154,10 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
       if (sceneOpening != null && openingTurn < firstRecent)
         'À l’ouverture de cette scène : ${_excerpt(sceneOpening.text, 180)}',
       if (memories.isNotEmpty) 'Souvenirs de partie\n$memories',
+      if (recall.isNotEmpty) recall,
     ].join('\n');
     return [
       AiMessage(role: 'system', content: system),
-      ...recall,
       ...recent,
       if (current != null) AiMessage(role: 'user', content: current.text),
     ];
@@ -245,8 +245,8 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
     'pourquoi',
   };
 
-  // Return one attributed exchange. Player claims stay in the user role.
-  List<AiMessage> _recall(Iterable<_PlayedTurn> turns, String query) {
+  // Retain one attributed exchange as evidence for the current question.
+  String _recall(Iterable<_PlayedTurn> turns, String query) {
     final terms = _word
         .allMatches(query.toLowerCase())
         .map((m) => m[0]!)
@@ -255,7 +255,7 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
               (w.length >= 3 || int.tryParse(w) != null) && !_stop.contains(w),
         )
         .toSet();
-    if (terms.isEmpty) return [];
+    if (terms.isEmpty) return '';
     String passage(String text, int limit) {
       if (text.length <= limit) return text;
       final match = _word
@@ -297,17 +297,11 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
         }
       }
     }
-    if (action == null || line == null) return [];
-    return [
-      AiMessage(
-        role: 'user',
-        content: '(Tour ancien) ${passage(action.text, 130)}',
-      ),
-      AiMessage(
-        role: 'assistant',
-        content: '${_header(line)}\n${passage(line.text, 300)}',
-      ),
-    ];
+    if (action == null || line == null) return '';
+    final speaker = line.speaker == ChatSpeaker.character ? line.name : 'Narrateur';
+    return 'Indice pertinent de la partie (tour passé)\n'
+        'Joueur : ${passage(action.text, 100)}\n'
+        '$speaker : ${passage(line.text, 130)}';
   }
 }
 

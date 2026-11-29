@@ -162,6 +162,8 @@ void main() {
                   )
                   .any((e) => RegExp(r'\b517\b').hasMatch(e.text)),
               isTrue,
+              reason: 'Recall after $turns turns: ' +
+                  lines.map((e) => '${e.name}: ${e.text}').join(' | '),
             );
             costs.add(chat.promptTokens!);
           }

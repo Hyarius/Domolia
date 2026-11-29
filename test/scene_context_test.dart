@@ -77,7 +77,7 @@ void main() {
       expect(prompt.last.content, action.trim());
       expect(prompt.where((m) => m.content == action), hasLength(1));
       final history = prompt.skip(1).map((m) => m.content).join('\n');
-      expect(history, contains('La consigne porte le numéro 517.'));
+      expect(prompt.first.content, contains('La consigne porte le numéro 517.'));
       expect(history, contains('feuillet 79'));
       expect(history, isNot(contains('feuillet 42')));
       expect(history.length, lessThan(3000));
