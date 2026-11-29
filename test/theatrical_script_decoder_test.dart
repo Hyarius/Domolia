@@ -46,6 +46,38 @@ void main() {
     expect((events.last as ChatLine).text, 'Le matin.');
   });
 
+  test('SMS dialogue and unmarked prose stay in their own bubbles', () {
+    final events = parse(
+      'Le téléphone vibre.\n\n'
+      '@Camille\n'
+      '> Tu commences tôt.\n'
+      '> Dis toujours.\n\n'
+      'Trois points apparaissent à l’écran.\n\n'
+      '> C’est pour aujourd’hui ?\n\n'
+      'Le téléphone se verrouille.',
+    ).whereType<ChatLine>().toList();
+    expect(events.map((line) => line.speaker), [
+      ChatSpeaker.narrator,
+      ChatSpeaker.character,
+      ChatSpeaker.narrator,
+      ChatSpeaker.character,
+      ChatSpeaker.narrator,
+    ]);
+    expect(events[1].text, 'Tu commences tôt.\nDis toujours.');
+    expect(events[3].name, 'Camille');
+    expect(events[3].text, 'C’est pour aujourd’hui ?');
+  });
+
+  test('streaming preview switches to narration as soon as prose starts', () {
+    final decoder = TheatricalScriptDecoder();
+    decoder.add('@Camille\n> Dis toujours.\n\nTrois points');
+    expect(decoder.preview!.speaker, ChatSpeaker.narrator);
+    expect(decoder.preview!.text, 'Trois points');
+    decoder.add(' apparaissent.\n> C’est urgent ?');
+    expect(decoder.preview!.speaker, ChatSpeaker.character);
+    expect(decoder.preview!.text, 'C’est urgent ?');
+  });
+
   test('inline gesture from a local model starts a narrator block', () {
     final events = parse('@Liv\nHuit francs.\n* Liv tend la main. ---');
     expect((events.first as ChatLine).name, 'Liv');

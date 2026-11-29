@@ -39,6 +39,10 @@ class _TheatricalLines {
   );
   static final _fence = RegExp(r'^\x60{3}[a-zA-Z]*$');
 
+  static final _dialogueLine = RegExp(r'^>\s?(.*)$');
+
+  String? _quotedName;
+  String? _quotedStatus;
   bool _imageBlock = false;
   int _imageCount = 0;
   String _pendingLine = '';
@@ -133,6 +137,7 @@ class _TheatricalLines {
     }
     final illustration = _image.firstMatch(trimmed);
     if (illustration != null) {
+      _quotedName = null;
       _flush(output);
       _imageBlock = true;
       if (illustration.group(1)!.isNotEmpty) _append(illustration.group(1)!);
@@ -140,6 +145,7 @@ class _TheatricalLines {
     }
     final narration = _narration.firstMatch(trimmed);
     if (narration != null) {
+      _quotedName = null;
       _flush(output);
       _imageBlock = false;
       _speaker = ChatSpeaker.narrator;
@@ -150,6 +156,7 @@ class _TheatricalLines {
     }
     final character = _character.firstMatch(trimmed);
     if (character != null) {
+      _quotedName = null;
       final name = character.group(1)!.trim();
       final status = character.group(2)?.trim();
       if (name.isEmpty || name.length > 50 ||
@@ -168,6 +175,7 @@ class _TheatricalLines {
     }
     final scene = _scene.firstMatch(trimmed);
     if (scene != null) {
+      _quotedName = null;
       _flush(output);
       _emit(output, const ChatSceneChangeOutput());
       _imageBlock = false;
@@ -181,6 +189,28 @@ class _TheatricalLines {
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       throw const FormatException('Format narratif invalide : utilise le script théâtral.');
     }
+    final dialogue = _dialogueLine.firstMatch(trimmed);
+    if (dialogue != null && !_imageBlock &&
+        (_speaker == ChatSpeaker.character || _quotedName != null)) {
+      _quotedName ??= _name;
+      if (_speaker == ChatSpeaker.character) _quotedStatus = _status;
+      if (_speaker != ChatSpeaker.character) {
+        _flush(output);
+        _speaker = ChatSpeaker.character;
+        _name = _quotedName!;
+        _status = _quotedStatus;
+      }
+      _append(dialogue.group(1)!);
+      return;
+    }
+    if (_quotedName != null && _speaker == ChatSpeaker.character &&
+        trimmed.isNotEmpty) {
+      _flush(output);
+      _speaker = ChatSpeaker.narrator;
+      _name = 'Narrateur';
+      _status = null;
+    }
+
     // Some models omit [NARRATION] after a quoted PNJ reply.
     // Only recover an unmarked, separate prose paragraph after a *closed*
     // guillemet. Continued quoted dialogue stays with the same character.
@@ -209,9 +239,27 @@ class _TheatricalLines {
         candidate.startsWith('[') ||
         candidate.startsWith(String.fromCharCodes([96, 96, 96])) ||
         candidate.startsWith('{');
+    final quote = _dialogueLine.firstMatch(candidate);
+    final quoted = quote != null &&
+        (_speaker == ChatSpeaker.character || _quotedName != null);
+    if (!withheld && candidate.isNotEmpty && _quotedName != null &&
+        quoted != (_speaker == ChatSpeaker.character)) {
+      final text = (quoted ? quote.group(1)! : candidate).trim();
+      if (text.isEmpty) return null;
+      if (text.length > 6000) {
+        throw const FormatException('Message narratif trop volumineux.');
+      }
+      return ChatLine(
+        speaker: quoted ? ChatSpeaker.character : ChatSpeaker.narrator,
+        name: quoted ? _quotedName! : 'Narrateur',
+        text: text,
+        status: quoted ? _quotedStatus : null,
+      );
+    }
+    final pendingText = quoted ? quote.group(1)! : _pendingLine;
     final text = [
       if (_currentText.trim().isNotEmpty) _currentText,
-      if (!withheld && candidate.isNotEmpty) _pendingLine,
+      if (!withheld && candidate.isNotEmpty) pendingText,
     ].join(_currentText.isNotEmpty && !withheld ? '\n' : '').trim();
     if (text.isEmpty) return null;
     if (text.length > 6000) {

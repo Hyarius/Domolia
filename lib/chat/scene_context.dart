@@ -14,7 +14,8 @@ class SceneContext {
 
   static const _direction = '''
 Écris en français au présent. Incarne le monde et les PNJ. Vouvoie le joueur. Le joueur seul décide de ses paroles, gestes, pensées et engagements.
-Pars de son initiative et montre ce qu’elle change. En dialogue, fais répondre celui qui a quelque chose à obtenir, cacher ou concéder. Sa voix et son savoir lui appartiennent. Un geste visible peut contredire ses mots. Laisse aussi place au silence.
+Pars de la dernière initiative du joueur. Fais réagir les personnages concernés selon leur voix, leur relation avec lui et ce qu’ils savent. Un échange banal peut rester banal : une réponse brève, une hésitation ou un silence peuvent suffire.
+Fais venir la tension, l’humour ou la séduction de la situation et de la relation déjà établies. Évite les effets de suspense, les réactions théâtrales et les détails sensoriels ajoutés par réflexe. Choisis des gestes concrets et des mots que ce personnage dirait vraiment.
 Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de relance automatique. Respecte le ton du Livre. Conserve lieu, présences, possessions et savoir de chacun jusqu’à ce qu’un événement les change. Le dernier fait établi prime sur un souvenir ancien. Une intention ou une offre ne vaut pas fait accompli.''';
 
   static String _excerpt(String text, int limit) {
@@ -190,6 +191,11 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
         : '@$name|$status';
   }
 
+  static String _scriptText(String header, String text) {
+    if (!header.startsWith('@')) return text;
+    return text.split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n');
+  }
+
   static final _word = RegExp(r'[\p{L}\p{N}]+', unicode: true);
   static const _stop = {
     'qui',
@@ -298,6 +304,7 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
       }
     }
     if (action == null || line == null) return [];
+    final header = _header(line);
     return [
       AiMessage(
         role: 'user',
@@ -305,7 +312,7 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
       ),
       AiMessage(
         role: 'assistant',
-        content: '${_header(line)}\n${passage(line.text, 300)}',
+        content: '$header\n${_scriptText(header, passage(line.text, 300))}',
       ),
     ];
   }
@@ -327,7 +334,10 @@ class _PlayedTurn {
         final text = beat.text
             .replaceFirst(SceneContext._summaryPrefix, '')
             .trim();
-        if (text.isNotEmpty) script.add('${SceneContext._header(beat)}\n$text');
+        if (text.isNotEmpty) {
+          final header = SceneContext._header(beat);
+          script.add('$header\n${SceneContext._scriptText(header, text)}');
+        }
       }
     }
     return [
@@ -349,14 +359,20 @@ class _PlayedTurn {
       }
       if (beat is! ChatEntry) continue;
       final header = SceneContext._header(beat);
-      final text = beat.text.replaceFirst(SceneContext._summaryPrefix, '').trim();
+      final prose = beat.text.replaceFirst(SceneContext._summaryPrefix, '').trim();
+      final text = SceneContext._scriptText(header, prose);
       if (text.isEmpty) continue;
       final room = remaining - header.length - 1;
       if (room < 2) break;
       if (text.length > room) {
-        var start = text.length - room + 1;
-        if ((text.codeUnitAt(start) & 0xfc00) == 0xdc00) start++;
-        lines.add('$header\n…${text.substring(start)}');
+        final prefix = header.startsWith('@') ? '> …' : '…';
+        var start = text.length - room + prefix.length;
+        if (start < text.length && (text.codeUnitAt(start) & 0xfc00) == 0xdc00) {
+          start++;
+        }
+        if (start < text.length) {
+          lines.add('$header\n$prefix${text.substring(start)}');
+        }
         break;
       }
       lines.add('$header\n$text');

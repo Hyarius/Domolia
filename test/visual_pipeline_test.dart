@@ -569,7 +569,7 @@ void main() {
     expect(instructions, contains('fond blanc'));
     expect(instructions, contains('style manga'));
     expect(instructions, contains('En style réaliste'));
-    expect(instructions, contains('ne remplis JAMAIS'));
+    expect(instructions, contains('Respecte le décor connu'));
     expect(instructions, contains('caractéristiques physiques nécessaires'));
     expect(provider.messages.last.content,
         contains('Femme adulte, cheveux roux courts, yeux verts'));

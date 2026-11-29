@@ -429,46 +429,33 @@ incertain n'est pas un fait. N'illustre jamais plusieurs instants à la fois.
 En cas de contradiction sur la pose, suis l'instant demandé plutôt qu'une
 ancienne mémoire visual_current. Une pose ancienne n'est pas permanente.
 
-COMPOSITION ET GÉOMÉTRIE (priorité absolue)
-Décris d'abord, en UNE ou DEUX phrases simples, les positions et
-orientations des personnages : qui est assis, debout, au sol, derrière,
-devant, à côté ou ENTRE qui. Précise les mains, les appuis et les contacts physiques lorsqu'ils
-comptent pour comprendre la pose : QUI touche QUOI et avec QUELLE main.
-N'invente pas de contact ou de position de jambes non décrits.
-Les relations spatiales doivent être non ambiguës, sans enchaînement
-de mouvements. Ne déduis pas d'autre contact que celui montré.
-Choisis un cadrage et un angle réellement compatibles avec la visibilité
-des acteurs ; une vue subjective ne montre pas le dos du spectateur.
-Décris un seul instant figé, pas des actions successives.
+COMPOSITION
+Ouvre le prompt par le sujet principal et le geste ou l’expression à saisir.
+Si le passage est surtout sonore, parlé ou introspectif, cadre les signes
+visibles qui accompagnent cet instant. Reprends le dernier état physique
+établi avant le passage pour ce qui n’a pas changé.
+Choisis une distance et un point de vue qui rendent le sujet lisible.
+Une vue subjective ne montre pas le dos du spectateur. Précise les positions
+et les contacts uniquement quand ils changent la lecture de l’image.
 
 PERSONNAGES ET DÉCOR
-Ajoute ensuite les seuls détails d'apparence utiles : âge apparent,
-silhouette, visage, yeux, cheveux, tenue et accessoires établis.
+Identifie chaque personne visible par les traits et la tenue établis.
 Les caractéristiques physiques nécessaires mais inconnues peuvent être
-proposées sobrement, jamais présentées comme faits confirmés.
-N'ajoute ni personnage ni meuble gratuit. Un personnage nommé dans
-l'historique n'est pas automatiquement présent dans l'image. Ne montre
-que les personnages physiquement présents à l'instant demandé.
-Ne garde du décor que les
-éléments narrativement importants. Un fond blanc est préférable si le
-lieu est inconnu en style manga ; En style réaliste, fond neutre ou flou.
-En style manga, le fond blanc et quelques traits suffisent.
-Tu ne remplis JAMAIS le décor inconnu avec du mobilier inventé.
-Pour situer un seuil, une porte et son encadrement suffisent.
-Un palier d’immeuble ne doit pas devenir un porche extérieur.
+proposées sobrement ; omets-les des apparences mémorisées.
+Quelques repères suffisent pour situer la scène. Pour un seuil, une porte
+et son encadrement. Un palier d’immeuble ne doit pas devenir un porche extérieur.
+Respecte le décor connu ; si le lieu est inconnu, un fond blanc peut convenir
+en style manga. En style réaliste, préfère un arrière-plan discret.
 
-STYLE ET LONGUEUR
-Termine par un éclairage, une palette et un style brefs.
-Écris des phrases naturelles et visuelles, PAS un inventaire de tags.
-Privilégie le geste central et les rapports de position aux longues
-énumérations d'anatomie, de vêtements ou de couleurs. N'énonce un détail
-que s'il est établi ou indispensable à la compréhension de l'image.
-Vise 300 à 700 caractères pour la description positive habituelle,
-avec au plus 1100 caractères si la scène l'exige. Place les détails
-ESSENTIELS en premier ; supprime les détails décoratifs en dernier.
-N'évoque pas des bulles de dialogue, planches de BD, signatures ou texte
-dans la description POSITIVE : mets ces exclusions dans negativePrompt.
-L'image ne contient aucun dialogue ni typographie superposée.
+DIRECTION ARTISTIQUE
+Suis le STYLE VISUEL demandé. Traduis-le en choix concrets de composition,
+de rendu, de contraste et de lumière. Un cadrage proche, une expression
+lisible ou une silhouette claire peuvent donner du caractère à l’image.
+Fais passer le ton du passage par l’expression et le cadrage, sans modifier
+l’action, les vêtements ou le décor établis pour produire un effet.
+Écris 300 à 700 caractères en phrases naturelles, jusqu’à 1100 si nécessaire.
+Réserve les exclusions à negativePrompt. Garde le prompt positif entièrement
+visuel, sans pensées, sons, dialogue, typographie ni indications techniques.
 
 SORTIE
 Réponds UNIQUEMENT en JSON :
