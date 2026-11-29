@@ -108,7 +108,7 @@ void main() {
     };
     final parsed=VisualDirection.parse(jsonEncode(direction()),selected);
     expect(parsed.appearances.single.id,'lea-monel');
-    expect(validatedImagePrompt(selected,parsed),startsWith(parsed.prompt));
+    expect(validatedImagePrompt(selected,parsed),startsWith(normalizeImageKeywords(parsed.prompt)));
     expect(validatedImagePrompt(selected,parsed),
         contains('illustration cinématographique'));
     expect(parsed.prompt,isNot(contains('Personnage lea-monel')));
@@ -235,7 +235,7 @@ void main() {
     final prompt=validatedImagePrompt(selected,director,
       style:'gravure sombre',
       negativePrompt:'sous-titres, textes');
-    expect(prompt,startsWith(director.prompt));
+    expect(prompt,startsWith(normalizeImageKeywords(director.prompt)));
     expect(prompt,contains('gravure sombre'));
     expect(prompt, isNot(contains('À exclure :')));
     expect(prompt,isNot(contains('Texte établi')));
@@ -357,6 +357,17 @@ void main() {
     expect(selected.memoryFacts.join(' '),
         contains('Cheveux bruns et yeux verts'));
     expect(selected.evidence, contains('Boulangère (visual_identity)'));
+    final direction = VisualDirection.parse(jsonEncode({
+      'prompt': 'Plan moyen; comptoir en chêne ; lumière matinale',
+      'appearances': [{
+        'id': 'party:boulangere',
+        'identity': '',
+        'current': 'Tablier beige',
+      }],
+    }), selected);
+    expect(validatedImagePrompt(selected, direction, style: 'aquarelle'),
+        'Plan moyen; comptoir en chêne; lumière matinale; '
+        'Cheveux bruns et yeux verts; Tablier beige; aquarelle');
   });
 
 
@@ -504,7 +515,7 @@ void main() {
     expect(provider.messages.first.content,contains('âge apparent'));
     expect(provider.messages.first.content,contains('cheveux'));
     expect(provider.messages.first.content,contains('contacts physiques'));
-    expect(provider.messages.first.content,contains('300 à 700 caractères'));
+    expect(provider.messages.first.content,contains('points-virgules'));
     expect(provider.messages.first.content,contains('qui touche quoi, avec quelle main'));
     expect(provider.messages.first.content,contains('cadrage'));
     expect(provider.messages.last.content,
@@ -514,7 +525,7 @@ void main() {
     expect(provider.messages.last.content, contains('texte incrusté'));
     expect(direction.appearances.single.id,'naelle');
     final prompt = validatedImagePrompt(selected, direction);
-    expect(prompt, startsWith(direction.prompt));
+    expect(prompt, startsWith(normalizeImageKeywords(direction.prompt)));
     expect(prompt, contains('main droite'));
     expect(prompt, contains('main gauche'));
     expect(prompt, contains('main gauche saisissant un tissu'));

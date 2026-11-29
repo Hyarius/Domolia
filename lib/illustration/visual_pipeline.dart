@@ -19,6 +19,7 @@ class VisualScene {
     this.partyCharacters = const {},
     this.chronology = const [],
     this.worldContext = '',
+    this.visualIdentities = const {},
   });
   final int intentId, playerEventId;
   final String sourceHash, description;
@@ -32,6 +33,7 @@ class VisualScene {
   final List<String> chronology;
   /// Public world basics only. Never include author secrets or future turns.
   final String worldContext;
+  final Map<String, List<String>> visualIdentities;
 
   String get evidence => [
     'INSTANT À ILLUSTRER (prioritaire) : ' + description,
@@ -132,6 +134,9 @@ class VisualSceneSelector {
       if (name.isEmpty || name.length > 90) continue;
       final id = 'party:' + _slug(name);
       if (id == 'party:') continue;
+      if (characters.any((c) => _mentioned(name, [c.name, ...c.aliases]))) {
+        continue;
+      }
       partyCharacters.putIfAbsent(id, () => name);
       if (partyCharacters.length >= 5) break;
     }
@@ -209,6 +214,12 @@ class VisualSceneSelector {
       restrictions: List.unmodifiable(restrictions),
       partyCharacters: Map.unmodifiable(partyCharacters),
       chronology: List.unmodifiable(chronology),
+      visualIdentities: Map.unmodifiable({
+        for (final actorId in [...characters.map((c) => c.id), ...partyCharacters.keys])
+          actorId: List<String>.unmodifiable(eligibleMemory
+              .where((m) => m.entityId == actorId && m.field == 'visual_identity')
+              .map((m) => m.text)),
+      }),
       worldContext: [
         lore.global.universe.trim(),
         lore.global.era.trim(),
@@ -279,7 +290,8 @@ class VisualCharacterAppearance {
       throw const FormatException('Personnage visuel inconnu.');
     }
     String field(Object? text) {
-      if (text is! String || text.trim().isEmpty || text.length > 800) {
+      if (text == null || text == '') return '';
+      if (text is! String || text.length > 800) {
         throw const FormatException('Description d’apparence invalide.');
       }
       return VisualDirection._visualField(text, scene);
@@ -454,18 +466,28 @@ de rendu, de contraste et de lumière. Un cadrage proche, une expression
 lisible ou une silhouette claire peuvent donner du caractère à l’image.
 Fais passer le ton du passage par l’expression et le cadrage, sans modifier
 l’action, les vêtements ou le décor établis pour produire un effet.
-Écris 300 à 700 caractères en phrases naturelles, jusqu’à 1100 si nécessaire.
+Écris uniquement des mots-clés ou groupes nominaux séparés par des
+points-virgules. Garde ensemble les traits, la tenue et la pose de chaque
+personne. Exemple de format : plan rapproché ; femme aux cheveux noirs courts,
+lunettes rondes, veste verte ; main droite sur la poignée ; palier intérieur ;
+lumière du matin ; aquarelle.
+Décris chaque personne visible avec son apparence canonique et les traits
+confirmés en mémoire. Complète sobrement les traits stables qui manquent.
+N’utilise aucun nom propre ni identifiant dans le prompt positif.
 Réserve les exclusions à negativePrompt. Garde le prompt positif entièrement
 visuel, sans pensées, sons, dialogue, typographie ni indications techniques.
 
 SORTIE
 Réponds UNIQUEMENT en JSON :
-{"prompt":"description visuelle compacte, spatiale et concrète",
+{"prompt":"cadrage ; sujet et apparence ; pose ; décor ; lumière ; style",
  "negativePrompt":"liste dédoublonnée de quelques exclusions, ou chaîne vide",
  "appearances":[{"id":"ID autorisé","identity":"physique stable",
                  "current":"tenue et pose"}]}
-"appearances" est facultatif. Chaque champ identity/current fait 800
-caractères maximum ; omets un champ incertain plutôt que de l'inventer.
+Renseigne "appearances" pour chaque personne visible identifiée par un ID.
+Dans "identity", liste uniquement les nouveaux traits stables manquants,
+séparés par des points-virgules. Laisse ce champ vide si l'identité est connue.
+Dans "current", indique les vêtements et accessoires visibles de cet instant,
+sans pose. Les deux champs sont indépendants, 800 caractères maximum chacun.
 N'utilise que les IDs autorisés et seulement pour les acteurs visibles.
 N'ajoute ni Markdown, ni dialogue, ni texte visible ni pensées.
 Pas de titre, pas de longues listes, pas d'instructions techniques.
@@ -484,8 +506,14 @@ Pas de titre, pas de longues listes, pas d'instructions techniques.
   }
 }
 
-/// Preserve the director's positive description, adding the Book style
-/// only when missing. Exclusions stay separate for provider-specific handling.
+/// Format the positive prompt as visual groups, keeping provider exclusions
+/// in their separate field.
+String normalizeImageKeywords(String text) => text
+    .split(RegExp(r';|[\r\n]+|[.!?](?=\s|$)'))
+    .map((part) => part.trim())
+    .where((part) => part.isNotEmpty)
+    .join('; ');
+
 String validatedImagePrompt(VisualScene scene, VisualDirection direction,
     {String style = 'illustration cinématographique',
      String negativePrompt = ''}) {
@@ -498,13 +526,29 @@ String validatedImagePrompt(VisualScene scene, VisualDirection direction,
   if (description.length < 30) {
     throw const FormatException('Description visuelle trop courte.');
   }
-  // Exclusions are retained separately in StoredIllustration. Some image
-  // backends (Civitai) support negative_prompt; others (Venice) ignore it.
-  // Never repeat negative words in the positive prompt.
-  // The Book's requested visual style remains effective even if the
-  // director omits the exact expression in its natural-language prompt.
-  final visualStyle = style.trim();
-  final styled = description.toLowerCase().contains(visualStyle.toLowerCase())
-      ? description : description + ' ' + visualStyle + '.';
-  return styled;
+  final parts = <String>[];
+  void add(String text) {
+    for (final group in normalizeImageKeywords(text).split('; ')) {
+      if (group.isEmpty ||
+          parts.any((part) => part.toLowerCase().contains(group.toLowerCase()))) {
+        continue;
+      }
+      parts.add(group);
+    }
+  }
+
+  add(description);
+  for (final appearance in direction.appearances) {
+    for (final character in scene.characters) {
+      if (character.id == appearance.id) add(character.appearance);
+    }
+    for (final identity in scene.visualIdentities[appearance.id] ?? const <String>[]) {
+      add(identity);
+    }
+    add(appearance.identity);
+    add(appearance.current);
+  }
+  add(style);
+  return VisualDirection._validateVisualText(
+      parts.join('; '), scene, maxLength: 6000);
 }

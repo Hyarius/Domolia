@@ -643,7 +643,7 @@ void main() {
     expect(image.calls, 1);
     expect(text.calls, 1);
     expect(controller.forIntent(3)?.state, IllustrationJobState.available);
-    expect(controller.forIntent(3)?.prompt, contains('Plan plus rapproché.'));
+    expect(controller.forIntent(3)?.prompt, contains('Plan plus rapproché'));
   });
 
   test('Director failures explain the issue and allow preparation retry',

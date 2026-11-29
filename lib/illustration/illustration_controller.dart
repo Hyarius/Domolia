@@ -1,6 +1,8 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../ai/ai_controller.dart';
@@ -350,7 +352,7 @@ class IllustrationController extends ChangeNotifier {
             .contains(record.state)) {
       throw StateError('Aucune description modifiable pour cette scène.');
     }
-    final value = text.trim();
+    final value = normalizeImageKeywords(text);
     if (value.length < 20 || value.length > 6000) {
       throw const FormatException('Le prompt doit contenir de 20 à 6000 caractères.');
     }
@@ -376,6 +378,17 @@ class IllustrationController extends ChangeNotifier {
           .singleWhere((event) => event.id == intentId),
       timeline: timeline(), lore: lore(), memory: memory(),
     );
+    final approved = record.copyWith(state: IllustrationJobState.approved);
+    if (!await records.saveIllustrationIfCurrent(approved)) {
+      throw StateError('La scène a été modifiée ou supprimée.');
+    }
+    _latest[intentId] = approved;
+    _notify();
+    await _rememberAppearances(scene, record);
+  }
+
+  Future<void> _rememberAppearances(
+      VisualScene scene, StoredIllustration record) async {
     final proposals = <LiveMemoryFact>[];
     final allowed = {
       ...scene.partyCharacters.keys,
@@ -389,11 +402,23 @@ class IllustrationController extends ChangeNotifier {
         ('visual_current', current, 'state'),
       ]) {
         if (value.trim().isEmpty || value.length > 800) continue;
+        final known = scene.visualIdentities[actorId] ?? const <String>[];
+        final normalized = normalizeImageKeywords(value);
+        final knownGroups = normalizeImageKeywords(known.join('; '))
+            .toLowerCase().split('; ').toSet();
+        final additions = field == 'visual_identity'
+            ? normalized.split('; ').where((group) =>
+                !knownGroups.contains(group.toLowerCase())).join('; ')
+            : normalized;
+        if (additions.isEmpty) continue;
+        final suffix = field == 'visual_current' ? 'current'
+            : known.isEmpty ? 'identity'
+            : 'identity:' + sha256.convert(utf8.encode(additions.toLowerCase()))
+                .toString().substring(0, 12);
         proposals.add(LiveMemoryFact(
-          id: 'visual:' + actorId + ':' +
-              (field == 'visual_identity' ? 'identity' : 'current'),
+          id: 'visual:' + actorId + ':' + suffix,
           category: 'character', entityId: actorId, label: name,
-          field: field, text: value.trim(), kind: kind,
+          field: field, text: additions, kind: kind,
           certainty: 'confirmed', visibility: 'player', importance: 4,
           sourceTurnId: scene.playerEventId, sourceSide: 'manual',
           sourceQuote: 'Apparence validée dans un encart image',
@@ -442,12 +467,6 @@ class IllustrationController extends ChangeNotifier {
           match.group(3)!, match.group(4)!);
     }
     if (proposals.isNotEmpty) await onAcceptVisualFacts?.call(proposals);
-    final approved = record.copyWith(state: IllustrationJobState.approved);
-    if (!await records.saveIllustrationIfCurrent(approved)) {
-      throw StateError('La scène a été modifiée ou supprimée.');
-    }
-    _latest[intentId] = approved;
-    _notify();
   }
 
   Future<void> generate(int intentId, {bool useDraft = false}) async {
@@ -481,7 +500,7 @@ class IllustrationController extends ChangeNotifier {
       }
       final preparedPrompt = prepared?.state == IllustrationJobState.approved ||
               (useDraft && prepared?.state == IllustrationJobState.ready)
-          ? prepared!.prompt : null;
+          ? normalizeImageKeywords(prepared!.prompt) : null;
       final options = (await preferences.forSession(sessionId))
           .resolveProfiles(ai.profiles, nsfw: bookAllowsNsfw?.call() ?? false);
       options.validate();
@@ -603,6 +622,14 @@ class IllustrationController extends ChangeNotifier {
       }
       current = completed;
       _latest[intentId] = completed;
+      if (prepared?.state != IllustrationJobState.approved) {
+        try {
+          await _rememberAppearances(scene, completed);
+        } catch (_) {
+          error = 'Image disponible. Apparences non enregistrées dans la mémoire.';
+          errorIntentId = intentId;
+        }
+      }
       if (providerId == 'openuncensored') onOpenUncensoredCharge?.call();
       await _usage(completed, failed: false, start: start);
     } catch (failure) {
