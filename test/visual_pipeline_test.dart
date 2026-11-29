@@ -505,7 +505,7 @@ void main() {
     expect(provider.messages.first.content,contains('cheveux'));
     expect(provider.messages.first.content,contains('contacts physiques'));
     expect(provider.messages.first.content,contains('300 à 700 caractères'));
-    expect(provider.messages.first.content,contains('QUI touche QUOI'));
+    expect(provider.messages.first.content,contains('qui touche quoi, avec quelle main'));
     expect(provider.messages.first.content,contains('cadrage'));
     expect(provider.messages.last.content,
       contains('INSTANT À ILLUSTRER (prioritaire)'));

@@ -436,14 +436,15 @@ visibles qui accompagnent cet instant. Reprends le dernier état physique
 établi avant le passage pour ce qui n’a pas changé.
 Choisis une distance et un point de vue qui rendent le sujet lisible.
 Une vue subjective ne montre pas le dos du spectateur. Précise les positions
-et les contacts uniquement quand ils changent la lecture de l’image.
+et les contacts physiques utiles à la pose : qui touche quoi, avec quelle main.
 
 PERSONNAGES ET DÉCOR
-Identifie chaque personne visible par les traits et la tenue établis.
+Pour chaque personne visible, garde les traits établis utiles au cadrage :
+âge apparent, visage, cheveux, silhouette et tenue.
 Les caractéristiques physiques nécessaires mais inconnues peuvent être
 proposées sobrement ; omets-les des apparences mémorisées.
-Quelques repères suffisent pour situer la scène. Pour un seuil, une porte
-et son encadrement. Un palier d’immeuble ne doit pas devenir un porche extérieur.
+Quelques repères suffisent pour situer la scène. Pour un seuil,
+une porte et son encadrement suffisent. Un palier d’immeuble ne doit pas devenir un porche extérieur.
 Respecte le décor connu ; si le lieu est inconnu, un fond blanc peut convenir
 en style manga. En style réaliste, préfère un arrière-plan discret.
 

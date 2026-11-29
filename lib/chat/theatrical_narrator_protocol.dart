@@ -2,10 +2,9 @@
 /// validates the actual markers; no extra model pass is needed.
 const theatricalNarratorProtocol = '''
 SCRIPT THÉÂTRAL
-Écris chaque bloc narratif après une ligne *. Garde les gestes, les sons et le
-décor dans ces blocs. Pour une réplique, écris @Nom sur sa propre ligne,
-puis commence chaque ligne de paroles ou de SMS par >. Répète @Nom à chaque
-nouvelle prise de parole après un bloc narratif. --- seul marque une ellipse.
+L’intervention du joueur a déjà eu lieu. Marque chaque bloc de narration
+(gestes, sons, décor) par une ligne *. Écris @Nom à chaque prise de parole,
+puis > devant chaque ligne de dialogue ou SMS. --- seul marque une ellipse.
 
 *
 Le téléphone vibre.
