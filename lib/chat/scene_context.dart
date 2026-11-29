@@ -13,9 +13,9 @@ class SceneContext {
   const SceneContext();
 
   static const _direction = '''
-Écris au présent en français. Vouvoie le joueur. Lui seul choisit ses gestes, paroles et pensées.
-Réponds directement à la dernière initiative, avec les faits déjà établis. Chaque PNJ garde sa voix et son savoir. Une réponse brève ou un silence suffit au quotidien. Laisse la scène donner le ton, sans suspense ni séduction forcés.
-Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le ton du Livre. Garde lieu, présences, possessions et savoir cohérents. Le fait récent prime sur le souvenir. Une intention ou une offre ne vaut pas un fait accompli.''';
+Écris en français au présent. Incarne le monde et les PNJ. Vouvoie le joueur. Le joueur seul décide de ses paroles, gestes, pensées et engagements.
+Pars de son initiative et montre ce qu’elle change. En dialogue, fais répondre celui qui a quelque chose à obtenir, cacher ou concéder. Sa voix et son savoir lui appartiennent. Un geste visible peut contredire ses mots. Laisse aussi place au silence.
+Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de relance automatique. Respecte le ton du Livre. Conserve lieu, présences, possessions et savoir de chacun jusqu’à ce qu’un événement les change. Le dernier fait établi prime sur un souvenir ancien. Une intention ou une offre ne vaut pas fait accompli.''';
 
   static String _excerpt(String text, int limit) {
     final value = text.trim();
@@ -190,11 +190,6 @@ Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le
         : '@$name|$status';
   }
 
-  static String _scriptText(String header, String text) {
-    if (!header.startsWith('@')) return text;
-    return text.split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n');
-  }
-
   static final _word = RegExp(r'[\p{L}\p{N}]+', unicode: true);
   static const _stop = {
     'qui',
@@ -268,15 +263,16 @@ Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le
           .where((m) => terms.contains(m[0]!.toLowerCase()))
           .firstOrNull;
       if (match == null || match.end < limit) return _excerpt(text, limit);
-      // Prefer the sentence containing the clue over unrelated lead-in.
+      // Start near the matched word, preferably at a sentence boundary.
       final before = max(0, match.start - limit ~/ 3);
-      final boundary = RegExp(r'[.!?]\s+|\n')
-          .allMatches(text.substring(before, match.start))
-          .lastOrNull;
-      if (boundary == null) {
-        return '…${_excerpt(text.substring(match.start), limit - 1)}';
-      }
-      return _excerpt(text.substring(before + boundary.end), limit);
+      final boundary = text.indexOf(RegExp(r'[.!?]\s+|\n'), before);
+      final space = text.indexOf(' ', before);
+      final start = boundary >= 0 && boundary < match.start
+          ? boundary + 1
+          : space >= 0 && space < match.start
+          ? space + 1
+          : match.start;
+      return '…${_excerpt(text.substring(start), limit - 1)}';
     }
 
     ChatEntry? action;
@@ -302,7 +298,6 @@ Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le
       }
     }
     if (action == null || line == null) return [];
-    final header = _header(line);
     return [
       AiMessage(
         role: 'user',
@@ -310,7 +305,7 @@ Arrête-toi au prochain choix du joueur. Ni menu ni relance automatique. Suis le
       ),
       AiMessage(
         role: 'assistant',
-        content: '$header\n${_scriptText(header, passage(line.text, 300))}',
+        content: '${_header(line)}\n${passage(line.text, 300)}',
       ),
     ];
   }
@@ -332,10 +327,7 @@ class _PlayedTurn {
         final text = beat.text
             .replaceFirst(SceneContext._summaryPrefix, '')
             .trim();
-        if (text.isNotEmpty) {
-          final header = SceneContext._header(beat);
-          script.add('$header\n${SceneContext._scriptText(header, text)}');
-        }
+        if (text.isNotEmpty) script.add('${SceneContext._header(beat)}\n$text');
       }
     }
     return [
@@ -357,20 +349,14 @@ class _PlayedTurn {
       }
       if (beat is! ChatEntry) continue;
       final header = SceneContext._header(beat);
-      final prose = beat.text.replaceFirst(SceneContext._summaryPrefix, '').trim();
-      final text = SceneContext._scriptText(header, prose);
+      final text = beat.text.replaceFirst(SceneContext._summaryPrefix, '').trim();
       if (text.isEmpty) continue;
       final room = remaining - header.length - 1;
       if (room < 2) break;
       if (text.length > room) {
-        final prefix = header.startsWith('@') ? '> …' : '…';
-        var start = text.length - room + prefix.length;
-        if (start < text.length && (text.codeUnitAt(start) & 0xfc00) == 0xdc00) {
-          start++;
-        }
-        if (start < text.length) {
-          lines.add('$header\n$prefix${text.substring(start)}');
-        }
+        var start = text.length - room + 1;
+        if ((text.codeUnitAt(start) & 0xfc00) == 0xdc00) start++;
+        lines.add('$header\n…${text.substring(start)}');
         break;
       }
       lines.add('$header\n$text');

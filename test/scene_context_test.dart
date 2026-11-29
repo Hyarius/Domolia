@@ -134,7 +134,7 @@ void main() {
     ]);
     await chat.send('Oui.');
     final recent = provider.prompts.single.where((m) => m.role == 'assistant').last.content;
-    expect(recent, endsWith('Liv donne la seule clé à Jeanne, puis quitte l’atelier.\n@Jeanne\n> On ferme ?'));
+    expect(recent, endsWith('Liv donne la seule clé à Jeanne, puis quitte l’atelier.\n@Jeanne\nOn ferme ?'));
     expect(recent.length, lessThanOrEqualTo(2400));
   });
 
