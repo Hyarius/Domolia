@@ -93,8 +93,12 @@ class BookGenerator {
       // Existing records with the same name must retain their stable ID.
       // Renames with a preserved ID and explicit removals remain possible.
       void checkIds(Iterable<LoreRecord> before, Iterable<LoreRecord> after) {
+        final priorIds = before.map((record) => record.id).toSet();
+        final nextIds = after.map((record) => record.id).toSet();
         for (final record in after) {
+          if (priorIds.contains(record.id)) continue;
           for (final old in before) {
+            if (nextIds.contains(old.id)) continue;
             if (old.name.trim().toLowerCase() ==
                 record.name.trim().toLowerCase() &&
                 old.id != record.id) {

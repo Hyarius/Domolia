@@ -16,7 +16,7 @@ void main() {
       final settings = AiTaskGenerationSettings.defaults(task);
       expect(settings.effectiveEffort(task, 'gpt-5.6-luna'),
         task == AiNarrativeTask.jsonifier || task == AiNarrativeTask.memory
-          ? 'none' : 'low');
+          ? 'none' : task == AiNarrativeTask.bookCreator ? 'medium' : 'low');
       expect(settings.effectiveEffort(task, 'unknown-custom-model'), isNull);
       expect(settings.effectiveEffort(task, 'gpt-6-astra'), isNull);
     }

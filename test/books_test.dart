@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:domolia/ai/ai_controller.dart';
 import 'package:domolia/ai/ai_diagnostics.dart';
 import 'package:domolia/ai/ai_provider.dart';
-import 'package:domolia/ai/ai_task_generation.dart';
+import 'package:domolia/ai/ai_task_routing.dart';
+import 'package:domolia/books/book_generation_prompt.dart';
 import 'package:domolia/books/book_definition.dart';
 import 'package:domolia/books/book_lore.dart';
 import 'package:domolia/books/book_editor_page.dart';
@@ -125,6 +126,26 @@ class _NoNetwork implements AiChatProvider {
   Future<String> complete(AiConfiguration config, {
     required List<AiMessage> messages, int maxTokens = 1200,
   }) async => throw StateError('Test must not use a provider');
+}
+
+class _BookCreatorProvider implements AiChatProvider {
+  int calls = 0;
+  @override
+  Future<List<AiModel>> listModels(AiConfiguration config) async =>
+      const [AiModel('placeholder')];
+  @override
+  Future<String> complete(AiConfiguration config, {
+    required List<AiMessage> messages, int maxTokens = 1200,
+  }) async {
+    calls++;
+    final request = jsonDecode(messages[1].content) as Map;
+    final current = request['currentBook'];
+    final book = current == null
+        ? const BookDefinition(id: 'from-ai', title: 'Création')
+        : BookDefinition.importJson(jsonEncode(current));
+    return jsonEncode(BookGenerationPrompt.portable(
+        book.copyWith(title: 'Proposition $calls')));
+  }
 }
 
 const _profile = AiProfile(
@@ -357,6 +378,112 @@ void main() {
     expect(find.text('Livre B'), findsWidgets);
     await tester.tap(find.byTooltip('Ouvrir Livre A'));
     expect(opened!.title, 'Livre A');
+  });
+
+  testWidgets('AI creation refines an unsaved draft, then saves only on apply',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = _MemoryBooks();
+    final library = BookLibraryController(store: store);
+    final routing = AiTaskRouting();
+    final provider = _BookCreatorProvider();
+    final ai = AiConnectionController(
+      store: _Profiles(const AiProfilesState(
+        profiles: [_profile], selectedId: 'profile-1',
+      )), provider: provider,
+    );
+    addTearDown(library.dispose);
+    addTearDown(routing.dispose);
+    addTearDown(ai.dispose);
+    await library.initialize();
+    BookDefinition? opened;
+    await tester.pumpWidget(MaterialApp(theme: DomoliaTheme.dark,
+      home: Scaffold(body: BookLibraryPage(
+        library: library, ai: ai, taskRouting: routing,
+        onOpen: (book) => opened = book,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bookCreateAi')));
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('bookGenerationInstructions'));
+    final run = find.byKey(const ValueKey('bookGenerationRun'));
+    await tester.enterText(input, 'Une histoire');
+    await tester.ensureVisible(run);
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    expect(library.books, isEmpty);
+    expect(find.text('Proposition 1'), findsOneWidget);
+    await tester.enterText(input, 'Change le titre');
+    await tester.ensureVisible(run);
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    expect(library.books, isEmpty);
+    expect(find.text('Proposition 2'), findsOneWidget);
+    final apply = find.byKey(const ValueKey('bookGenerationApply'));
+    await tester.scrollUntilVisible(apply, 350);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(library.books.single.title, 'Proposition 2');
+    expect(opened?.id, library.books.single.id);
+    expect(provider.calls, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AI editing preserves the Book and Party until explicit apply',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = _MemoryBooks();
+    final library = BookLibraryController(store: store);
+    final routing = AiTaskRouting();
+    final provider = _BookCreatorProvider();
+    final ai = AiConnectionController(
+      store: _Profiles(const AiProfilesState(
+        profiles: [_profile], selectedId: 'profile-1',
+      )), provider: provider,
+    );
+    addTearDown(library.dispose);
+    addTearDown(routing.dispose);
+    addTearDown(ai.dispose);
+    await library.initialize();
+    final book = await library.create('Original');
+    await library.setProfile(book.id, _profile.id);
+    final party = BookSession(id: 'party-test', bookId: book.id,
+      title: 'Partie existante', timeline: const []);
+    await store.putSession(party);
+    await tester.pumpWidget(MaterialApp(theme: DomoliaTheme.dark,
+      home: BookEditorPage(book: book, library: library, ai: ai,
+        taskRouting: routing, onPlay: (_, _) async {}),
+    ));
+    await tester.pumpAndSettle();
+    final edit = find.byKey(const ValueKey('bookEditAi'));
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('bookGenerationInstructions'));
+    final run = find.byKey(const ValueKey('bookGenerationRun'));
+    await tester.enterText(input, 'Change le titre');
+    await tester.ensureVisible(run);
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    expect(library.byId(book.id)?.title, 'Original');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(library.byId(book.id)?.title, 'Original');
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    await tester.enterText(input, 'Change le titre');
+    await tester.ensureVisible(run);
+    await tester.tap(run);
+    await tester.pumpAndSettle();
+    final apply = find.byKey(const ValueKey('bookGenerationApply'));
+    await tester.scrollUntilVisible(apply, 350);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(library.byId(book.id)?.title, 'Proposition 2');
+    expect(library.books, hasLength(1));
+    expect((await store.findSession(party.id))?.title, party.title);
+    expect(await library.profileFor(book.id), _profile.id);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Five editable tabs and NSFW warning work on narrow Android',

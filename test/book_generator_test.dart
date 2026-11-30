@@ -12,7 +12,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const config = AiConfiguration(
-  baseUrl: 'https://example.invalid/v1', model: 'test-model', apiKey: 'secret',
+  baseUrl: 'https://example.invalid/v1', model: 'test-model', apiKey: 'private-test-credential',
 );
 const settings = AiTaskGenerationSettings(maxOutputTokens: 16384);
 const source = BookDefinition(id: 'original', title: 'Original',
@@ -77,7 +77,7 @@ void main() {
     expect(book.lore.characters.single.id, 'character-a');
     final request = jsonDecode(provider.requests.single.last.content) as Map;
     expect(request['currentBook']['cover'], isNull);
-    expect(provider.requests.single.last.content, isNot(contains('secret')));
+    expect(provider.requests.single.last.content, isNot(contains('private-test-credential')));
   });
 
   test('Invalid JSON and broken references trigger at most two repairs', () async {
