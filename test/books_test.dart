@@ -421,7 +421,11 @@ void main() {
     expect(library.books, isEmpty);
     expect(find.text('Proposition 2'), findsOneWidget);
     final apply = find.byKey(const ValueKey('bookGenerationApply'));
-    await tester.scrollUntilVisible(apply, 350);
+    await tester.scrollUntilVisible(apply, 350,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('bookGenerationScroll')),
+        matching: find.byType(Scrollable)).first,
+    );
     await tester.tap(apply);
     await tester.pumpAndSettle();
     expect(library.books.single.title, 'Proposition 2');
@@ -476,7 +480,11 @@ void main() {
     await tester.tap(run);
     await tester.pumpAndSettle();
     final apply = find.byKey(const ValueKey('bookGenerationApply'));
-    await tester.scrollUntilVisible(apply, 350);
+    await tester.scrollUntilVisible(apply, 350,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('bookGenerationScroll')),
+        matching: find.byType(Scrollable)).first,
+    );
     await tester.tap(apply);
     await tester.pumpAndSettle();
     expect(library.byId(book.id)?.title, 'Proposition 2');

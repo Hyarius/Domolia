@@ -169,7 +169,9 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
       child: Scaffold(
         appBar: AppBar(title: Text(widget.source == null
             ? 'Créer un Livre avec l’IA' : 'Modifier le Livre avec l’IA')),
-        body: SafeArea(child: ListView(padding: const EdgeInsets.all(16),
+        body: SafeArea(child: ListView(
+          key: const ValueKey('bookGenerationScroll'),
+          padding: const EdgeInsets.all(16),
           children: [
             if (!_ready && _error == null) const LinearProgressIndicator(),
             if (!_ready && _error != null)
