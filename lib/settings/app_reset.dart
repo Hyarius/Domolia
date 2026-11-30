@@ -29,6 +29,7 @@ class AppResetService {
     'aiTaskJsonifierProfileId',
     'aiTaskOptimizerProfileId',
     'aiTaskMemoryProfileId',
+    'aiTaskBookCreatorProfileId',
     'aiDiagnosticsRetentionPerSession',
     'automaticUpdates',
     'updateChannel',
@@ -36,6 +37,7 @@ class AppResetService {
     'aiTaskGeneration-jsonifier',
     'aiTaskGeneration-optimizer',
     'aiTaskGeneration-memory',
+    'aiTaskGeneration-bookCreator',
   };
 
   static bool _isAppSetting(String key) =>

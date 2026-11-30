@@ -573,6 +573,7 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
     const titles = <AiNarrativeTask, String>{
       AiNarrativeTask.narrator: 'Narrateur',
       AiNarrativeTask.memory: 'Mémoire automatique',
+      AiNarrativeTask.bookCreator: 'Création de Livres',
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: DomoliaSpacing.compact),
@@ -582,15 +583,16 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
         key: const ValueKey('aiTaskSettings'),
         tilePadding: EdgeInsets.zero,
         title: const Text('Modèles et budgets par tâche'),
-        subtitle: const Text('Narrateur et mémoire automatique'),
+        subtitle: const Text('Narrateur, mémoire et création de Livres'),
         children: [
       const SizedBox(height: 8),
       const Text('Choisissez parmi les profils déjà configurés. '
         'Ces paramètres s’appliquent par défaut à toutes les Parties ; '
-        'chaque Partie peut les surcharger.',
+        'chaque Partie peut surcharger les tâches narratives. '
+        'La création de Livres utilise un profil distinct.',
         style: TextStyle(color: DomoliaColors.muted)),
       const SizedBox(height: DomoliaSpacing.field),
-      for (final task in AiNarrativeTask.active) ...[
+      for (final task in [...AiNarrativeTask.active, AiNarrativeTask.bookCreator]) ...[
         Builder(builder: (context) {
           final chosen = routing.profileFor(task);
           final known = chosen != null &&
@@ -607,7 +609,8 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
             items: [
               DropdownMenuItem(value: '', child: Text(
                 task == AiNarrativeTask.memory
-                    ? 'Même IA que le narrateur' : 'Profil du Livre')),
+                    ? 'Même IA que le narrateur' : task == AiNarrativeTask.bookCreator
+                    ? 'Profil IA sélectionné' : 'Profil du Livre')),
               for (final profile in controller.profiles)
                 DropdownMenuItem(value: profile.id, child: Text(
                   profile.name, overflow: TextOverflow.ellipsis)),
@@ -631,6 +634,7 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
             AiNarrativeTask.jsonifier => 'none',
             AiNarrativeTask.optimizer => 'low',
             AiNarrativeTask.memory => 'none',
+            AiNarrativeTask.bookCreator => 'medium',
           };
           Future<void> save(AiTaskGenerationSettings options) async {
             try {

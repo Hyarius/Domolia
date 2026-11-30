@@ -2,7 +2,7 @@ import 'dart:convert';
 
 /// Controls for the narrative AI calls, independent from credentials and models.
 enum AiNarrativeTask {
-  narrator, jsonifier, optimizer, memory;
+  narrator, jsonifier, optimizer, memory, bookCreator;
 
   /// Legacy task keys remain readable; only these tasks are configurable
   /// in the current narrative UI.
@@ -35,6 +35,7 @@ class AiTaskGenerationSettings {
         AiNarrativeTask.jsonifier => 4096,
         AiNarrativeTask.optimizer => 4096,
         AiNarrativeTask.memory => 1024,
+        AiNarrativeTask.bookCreator => 16384,
       });
 
   void validate() {
@@ -76,6 +77,7 @@ class AiTaskGenerationSettings {
       AiNarrativeTask.jsonifier => 'none',
       AiNarrativeTask.optimizer => 'low',
       AiNarrativeTask.memory => 'none',
+      AiNarrativeTask.bookCreator => 'medium',
     };
   }
 

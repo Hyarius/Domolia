@@ -4,6 +4,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/domolia_theme.dart';
+import '../ai/ai_controller.dart';
+import '../ai/ai_task_routing.dart';
+import 'book_generation_page.dart';
 import 'book_definition.dart';
 import 'book_export.dart';
 import 'book_library_controller.dart';
@@ -15,9 +18,12 @@ class BookLibraryPage extends StatefulWidget {
     super.key,
     required this.library,
     required this.onOpen,
+    this.ai, this.taskRouting,
   });
 
   final BookLibraryController library;
+  final AiConnectionController? ai;
+  final AiTaskRouting? taskRouting;
   final ValueChanged<BookDefinition> onOpen;
 
   @override
@@ -43,6 +49,23 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
     } catch (_) {
       _message('Impossible de créer le Livre.');
     }
+  }
+
+  Future<void> _createWithAi() async {
+    final ai = widget.ai;
+    final routing = widget.taskRouting;
+    if (ai == null || routing == null) return;
+    final book = await Navigator.push<BookDefinition>(context,
+      MaterialPageRoute(builder: (_) => BookGenerationPage(
+        ai: ai, routing: routing,
+        onApply: (draft) async {
+          if (await widget.library.store.findBook(draft.id) != null) {
+            throw StateError('Identifiant de Livre déjà utilisé.');
+          }
+          await widget.library.save(draft);
+        },
+      )));
+    if (mounted && book != null) widget.onOpen(book);
   }
 
   Future<void> _import() async {
@@ -136,6 +159,14 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('Créer un Livre'),
                       ),
+                      if (widget.ai != null && widget.taskRouting != null)
+                        OutlinedButton.icon(
+                          key: const ValueKey('bookCreateAi'),
+                          onPressed: widget.library.initialized &&
+                              widget.library.error == null ? _createWithAi : null,
+                          icon: const Icon(Icons.auto_awesome),
+                          label: const Text('Créer avec l’IA'),
+                        ),
                       OutlinedButton.icon(
                         key: const ValueKey('bookImport'),
                         onPressed: widget.library.initialized && widget.library.error == null

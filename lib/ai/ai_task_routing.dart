@@ -20,12 +20,14 @@ class AiTaskRouting extends ChangeNotifier {
   static const _jsonifierKey = 'aiTaskJsonifierProfileId';
   static const _optimizerKey = 'aiTaskOptimizerProfileId';
   static const _memoryKey = 'aiTaskMemoryProfileId';
+  static const _bookCreatorKey = 'aiTaskBookCreatorProfileId';
   final Future<SharedPreferences> Function() _preferences;
   Future<void>? _loading;
   String? _narratorId;
   String? _jsonifierId;
   String? _optimizerId;
   String? _memoryId;
+  String? _bookCreatorId;
   bool initialized = false;
   final Map<AiNarrativeTask, AiTaskGenerationSettings> _generation = {};
 
@@ -37,6 +39,7 @@ class AiTaskRouting extends ChangeNotifier {
     AiNarrativeTask.jsonifier => _jsonifierId,
     AiNarrativeTask.optimizer => _optimizerId,
     AiNarrativeTask.memory => _memoryId,
+    AiNarrativeTask.bookCreator => _bookCreatorId,
   };
 
   Future<void> initialize() => _loading ??= _load();
@@ -48,6 +51,7 @@ class AiTaskRouting extends ChangeNotifier {
       _jsonifierId = prefs.getString(_jsonifierKey);
       _optimizerId = prefs.getString(_optimizerKey);
       _memoryId = prefs.getString(_memoryKey);
+      _bookCreatorId = prefs.getString(_bookCreatorKey);
       for (final task in AiNarrativeTask.values) {
         final raw = prefs.getString('aiTaskGeneration-${task.name}');
         if (raw != null) {
@@ -87,6 +91,7 @@ class AiTaskRouting extends ChangeNotifier {
       AiNarrativeTask.jsonifier => _jsonifierKey,
       AiNarrativeTask.optimizer => _optimizerKey,
       AiNarrativeTask.memory => _memoryKey,
+      AiNarrativeTask.bookCreator => _bookCreatorKey,
     };
     final prefs = await _preferences();
     final successful = profileId == null
@@ -102,6 +107,8 @@ class AiTaskRouting extends ChangeNotifier {
         _optimizerId = profileId;
       case AiNarrativeTask.memory:
         _memoryId = profileId;
+      case AiNarrativeTask.bookCreator:
+        _bookCreatorId = profileId;
     }
     notifyListeners();
   }

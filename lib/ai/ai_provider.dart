@@ -121,6 +121,16 @@ abstract interface class AiChatProvider {
 }
 
 
+/// Optional native JSON-schema transport, selected only for known support.
+abstract interface class AiStructuredJsonProvider {
+  bool supportsStructuredJson(AiConfiguration configuration);
+  Future<String> completeJson(AiConfiguration configuration, {
+    required List<AiMessage> messages,
+    required Map<String, Object?> schema,
+    required int maxTokens,
+  });
+}
+
 class AiStreamChunk {
   const AiStreamChunk({
     this.text = '',
@@ -221,6 +231,22 @@ abstract interface class AiToolCallingChatProvider {
     required List<AiToolDefinition> tools,
     int maxTokens,
   });
+}
+
+class _StructuredOutputUnsupported implements Exception {
+  const _StructuredOutputUnsupported();
+}
+
+bool _structuredOutputUnsupported(List<int> bytes) {
+  try {
+    final error = (jsonDecode(utf8.decode(bytes)) as Map)['error'] as Map;
+    final param = error['param'];
+    return param is String && param.startsWith('response_format') &&
+        const {'unsupported_value', 'unsupported_parameter',
+          'invalid_parameter', 'invalid_value'}.contains(error['code']);
+  } catch (_) {
+    return false;
+  }
 }
 
 class AiToolsUnsupportedException extends AiProviderException {
@@ -388,7 +414,7 @@ String validatedAiModel(String value) {
   return model;
 }
 
-class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatProvider, AiToolCallingChatProvider {
+class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatProvider, AiToolCallingChatProvider, AiStructuredJsonProvider {
   OpenAiCompatibleChatProvider({http.Client? client, this.diagnostics})
       : _client = client ?? http.Client();
 
@@ -399,6 +425,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     AiConfiguration configuration,
     String path, {
     Object? payload,
+    bool structuredOutput = false,
   }) async {
     if (configuration.apiKey.trim().isEmpty) {
       throw const AiProviderException('Renseignez votre clé API avant de continuer.');
@@ -445,6 +472,10 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     }
 
     if (response.statusCode != 200) {
+      if (structuredOutput && response.statusCode == 400 &&
+          _structuredOutputUnsupported(response.bodyBytes)) {
+        throw const _StructuredOutputUnsupported();
+      }
       throw _httpFailure(response.statusCode, response.bodyBytes);
     }
     if (response.bodyBytes.length > 2 * 1024 * 1024) {
@@ -477,10 +508,40 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
   }
 
   @override
-  Future<String> complete(
-    AiConfiguration configuration, {
+  bool supportsStructuredJson(AiConfiguration configuration) {
+    final model = configuration.model.trim();
+    return Uri.tryParse(configuration.baseUrl)?.host == 'api.openai.com' &&
+        (model == 'gpt-4o' || model == 'gpt-4o-mini' ||
+         model.startsWith('gpt-4.1'));
+  }
+
+  @override
+  Future<String> completeJson(AiConfiguration configuration, {
+    required List<AiMessage> messages,
+    required Map<String, Object?> schema,
+    required int maxTokens,
+  }) async {
+    if (!supportsStructuredJson(configuration)) {
+      return complete(configuration, messages: messages, maxTokens: maxTokens);
+    }
+    try {
+      return await _complete(configuration, messages: messages,
+          maxTokens: maxTokens, schema: schema);
+    } on _StructuredOutputUnsupported {
+      return complete(configuration, messages: messages, maxTokens: maxTokens);
+    }
+  }
+
+  @override
+  Future<String> complete(AiConfiguration configuration, {
     required List<AiMessage> messages,
     int maxTokens = 64,
+  }) => _complete(configuration, messages: messages, maxTokens: maxTokens);
+
+  Future<String> _complete(AiConfiguration configuration, {
+    required List<AiMessage> messages,
+    required int maxTokens,
+    Map<String, Object?>? schema,
   }) async {
     validatedAiModel(configuration.model);
     if (messages.isEmpty ||
@@ -492,10 +553,15 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     if (maxTokens < 1 || maxTokens > 32768) {
       throw const AiProviderException('Limite de tokens invalide.');
     }
-    final response = await _request(configuration, 'chat/completions', payload: {
+    final response = await _request(configuration, 'chat/completions',
+      structuredOutput: schema != null, payload: {
       'model': configuration.model.trim(),
       'stream': false,
       'max_tokens': maxTokens,
+      if (schema != null) 'response_format': {
+        'type': 'json_schema',
+        'json_schema': {'name': 'domolia_book', 'strict': true, 'schema': schema},
+      },
       'messages': [
         for (final message in messages)
           {'role': message.role, 'content': message.content},
