@@ -108,7 +108,7 @@ void main() {
     };
     final parsed=VisualDirection.parse(jsonEncode(direction()),selected);
     expect(parsed.appearances.single.id,'lea-monel');
-    expect(validatedImagePrompt(selected,parsed),startsWith(parsed.prompt));
+    expect(validatedImagePrompt(selected,parsed),startsWith(normalizeImageKeywords(parsed.prompt)));
     expect(validatedImagePrompt(selected,parsed),
         contains('illustration cinématographique'));
     expect(parsed.prompt,isNot(contains('Personnage lea-monel')));
@@ -235,7 +235,7 @@ void main() {
     final prompt=validatedImagePrompt(selected,director,
       style:'gravure sombre',
       negativePrompt:'sous-titres, textes');
-    expect(prompt,startsWith(director.prompt));
+    expect(prompt,startsWith(normalizeImageKeywords(director.prompt)));
     expect(prompt,contains('gravure sombre'));
     expect(prompt, isNot(contains('À exclure :')));
     expect(prompt,isNot(contains('Texte établi')));
@@ -357,6 +357,17 @@ void main() {
     expect(selected.memoryFacts.join(' '),
         contains('Cheveux bruns et yeux verts'));
     expect(selected.evidence, contains('Boulangère (visual_identity)'));
+    final direction = VisualDirection.parse(jsonEncode({
+      'prompt': 'Plan moyen; comptoir en chêne ; lumière matinale',
+      'appearances': [{
+        'id': 'party:boulangere',
+        'identity': '',
+        'current': 'Tablier beige',
+      }],
+    }), selected);
+    expect(validatedImagePrompt(selected, direction, style: 'aquarelle'),
+        'Plan moyen; comptoir en chêne; lumière matinale; '
+        'Cheveux bruns et yeux verts; Tablier beige; aquarelle');
   });
 
 
@@ -417,6 +428,12 @@ void main() {
         sourceSide: 'manual', sourceQuote: 'Tenue confirmée',
       ),
       const LiveMemoryFact(
+        id: 'later-same-turn', category: 'character', entityId: 'naelle',
+        label: 'Naëlle', field: 'visual_current', text: 'Veste orange enfilée après le geste',
+        kind: 'state', certainty: 'confirmed', visibility: 'player',
+        importance: 4, sourceTurnId: 9, sourceSide: 'raw', sourceQuote: 'Elle se redresse.',
+      ),
+      const LiveMemoryFact(
         id: 'future', category: 'character', entityId: 'naelle',
         label: 'Naëlle', field: 'visual_current',
         text: 'Manteau rouge aperçu seulement plus tard',
@@ -439,6 +456,7 @@ void main() {
     expect(selected.evidence, contains('Collants noirs et jupe sombre'));
     expect(selected.evidence, contains('parquet sombre'));
     expect(selected.evidence, isNot(contains('Manteau rouge')));
+    expect(selected.evidence, isNot(contains('Veste orange')));
     expect(selected.evidence, isNot(contains('Elle se redresse plus tard')));
     expect(selected.evidence, isNot(contains('NE PAS RÉVÉLER')));
     expect(selected.evidence, isNot(contains('Local secret')));
@@ -497,8 +515,8 @@ void main() {
     expect(provider.messages.first.content,contains('âge apparent'));
     expect(provider.messages.first.content,contains('cheveux'));
     expect(provider.messages.first.content,contains('contacts physiques'));
-    expect(provider.messages.first.content,contains('300 à 700 caractères'));
-    expect(provider.messages.first.content,contains('QUI touche QUOI'));
+    expect(provider.messages.first.content,contains('points-virgules'));
+    expect(provider.messages.first.content,contains('qui touche quoi, avec quelle main'));
     expect(provider.messages.first.content,contains('cadrage'));
     expect(provider.messages.last.content,
       contains('INSTANT À ILLUSTRER (prioritaire)'));
@@ -507,7 +525,7 @@ void main() {
     expect(provider.messages.last.content, contains('texte incrusté'));
     expect(direction.appearances.single.id,'naelle');
     final prompt = validatedImagePrompt(selected, direction);
-    expect(prompt, startsWith(direction.prompt));
+    expect(prompt, startsWith(normalizeImageKeywords(direction.prompt)));
     expect(prompt, contains('main droite'));
     expect(prompt, contains('main gauche'));
     expect(prompt, contains('main gauche saisissant un tissu'));
@@ -562,7 +580,7 @@ void main() {
     expect(instructions, contains('fond blanc'));
     expect(instructions, contains('style manga'));
     expect(instructions, contains('En style réaliste'));
-    expect(instructions, contains('ne remplis JAMAIS'));
+    expect(instructions, contains('Respecte le décor connu'));
     expect(instructions, contains('caractéristiques physiques nécessaires'));
     expect(provider.messages.last.content,
         contains('Femme adulte, cheveux roux courts, yeux verts'));

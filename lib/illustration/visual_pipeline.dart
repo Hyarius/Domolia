@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../ai/ai_provider.dart';
 import '../books/book_lore.dart';
+import '../books/book_definition.dart';
 import '../chat/chat_protocol.dart';
 import '../memory/live_memory.dart';
 
@@ -18,6 +19,7 @@ class VisualScene {
     this.partyCharacters = const {},
     this.chronology = const [],
     this.worldContext = '',
+    this.visualIdentities = const {},
   });
   final int intentId, playerEventId;
   final String sourceHash, description;
@@ -31,6 +33,7 @@ class VisualScene {
   final List<String> chronology;
   /// Public world basics only. Never include author secrets or future turns.
   final String worldContext;
+  final Map<String, List<String>> visualIdentities;
 
   String get evidence => [
     'INSTANT À ILLUSTRER (prioritaire) : ' + description,
@@ -131,18 +134,29 @@ class VisualSceneSelector {
       if (name.isEmpty || name.length > 90) continue;
       final id = 'party:' + _slug(name);
       if (id == 'party:') continue;
+      if (characters.any((c) => _mentioned(name, [c.name, ...c.aliases]))) {
+        continue;
+      }
       partyCharacters.putIfAbsent(id, () => name);
       if (partyCharacters.length >= 5) break;
     }
+    // A turn-level fact extracted from the full reply can reveal a later bubble
+    // in that very reply. The visible prefix already contains the earlier beats.
+    final laterInTurn = timeline.skip(position + 1)
+        .takeWhile((e) => !(e is ChatEntry && e.speaker == ChatSpeaker.player))
+        .any((e) => e is ChatEntry || e is ChatIllustrationIntent);
+    final knownMemory = memory.where((fact) =>
+        fact.sourceTurnId < intent.playerEventId ||
+        (fact.sourceTurnId == intent.playerEventId &&
+            (!laterInTurn || fact.sourceSide == 'player')));
     // Names from confirmed Party memory also identify visually described
     // characters who have not spoken in this scene.
-    for (final fact in memory) {
+    for (final fact in knownMemory) {
       if (partyCharacters.length >= 5) {
         break;
       }
       if (fact.category != 'character' ||
           !fact.entityId.startsWith('party:') ||
-          fact.sourceTurnId > intent.playerEventId ||
           fact.certainty != 'confirmed' ||
           fact.visibility != 'player' ||
           !_mentioned(relevantText, [fact.label])) {
@@ -163,8 +177,7 @@ class VisualSceneSelector {
           (p) => _mentioned(sceneNames, [p.name, ...p.aliases])).toList();
       if (earlierPlaces.length == 1) places.add(earlierPlaces.single);
     }
-    final eligibleMemory = memory.where((m) =>
-        m.sourceTurnId <= intent.playerEventId &&
+    final eligibleMemory = knownMemory.where((m) =>
         m.certainty == 'confirmed' && m.visibility == 'player' &&
         !_uncertain(m.text) &&
         (_mentioned(relevantText, [m.label]) ||
@@ -201,6 +214,12 @@ class VisualSceneSelector {
       restrictions: List.unmodifiable(restrictions),
       partyCharacters: Map.unmodifiable(partyCharacters),
       chronology: List.unmodifiable(chronology),
+      visualIdentities: Map.unmodifiable({
+        for (final actorId in [...characters.map((c) => c.id), ...partyCharacters.keys])
+          actorId: List<String>.unmodifiable(eligibleMemory
+              .where((m) => m.entityId == actorId && m.field == 'visual_identity')
+              .map((m) => m.text)),
+      }),
       worldContext: [
         lore.global.universe.trim(),
         lore.global.era.trim(),
@@ -271,7 +290,8 @@ class VisualCharacterAppearance {
       throw const FormatException('Personnage visuel inconnu.');
     }
     String field(Object? text) {
-      if (text is! String || text.trim().isEmpty || text.length > 800) {
+      if (text == null || text == '') return '';
+      if (text is! String || text.length > 800) {
         throw const FormatException('Description d’apparence invalide.');
       }
       return VisualDirection._visualField(text, scene);
@@ -404,6 +424,7 @@ class VisualDirector {
     required AiConfiguration connection,
     String style = 'illustration cinématographique',
     String negativePrompt = '',
+    bool nsfw = false,
   }) async {
     final raw = await provider.complete(connection, maxTokens: 1500,
       messages: [
@@ -420,61 +441,60 @@ incertain n'est pas un fait. N'illustre jamais plusieurs instants à la fois.
 En cas de contradiction sur la pose, suis l'instant demandé plutôt qu'une
 ancienne mémoire visual_current. Une pose ancienne n'est pas permanente.
 
-COMPOSITION ET GÉOMÉTRIE (priorité absolue)
-Décris d'abord, en UNE ou DEUX phrases simples, les positions et
-orientations des personnages : qui est assis, debout, au sol, derrière,
-devant, à côté ou ENTRE qui. Précise les mains, les appuis et les contacts physiques lorsqu'ils
-comptent pour comprendre la pose : QUI touche QUOI et avec QUELLE main.
-N'invente pas de contact ou de position de jambes non décrits.
-Les relations spatiales doivent être non ambiguës, sans enchaînement
-de mouvements. Ne déduis pas d'autre contact que celui montré.
-Choisis un cadrage et un angle réellement compatibles avec la visibilité
-des acteurs ; une vue subjective ne montre pas le dos du spectateur.
-Décris un seul instant figé, pas des actions successives.
+COMPOSITION
+Ouvre le prompt par le sujet principal et le geste ou l’expression à saisir.
+Si le passage est surtout sonore, parlé ou introspectif, cadre les signes
+visibles qui accompagnent cet instant. Reprends le dernier état physique
+établi avant le passage pour ce qui n’a pas changé.
+Choisis une distance et un point de vue qui rendent le sujet lisible.
+Une vue subjective ne montre pas le dos du spectateur. Précise les positions
+et les contacts physiques utiles à la pose : qui touche quoi, avec quelle main.
 
 PERSONNAGES ET DÉCOR
-Ajoute ensuite les seuls détails d'apparence utiles : âge apparent,
-silhouette, visage, yeux, cheveux, tenue et accessoires établis.
+Pour chaque personne visible, garde les traits établis utiles au cadrage :
+âge apparent, visage, cheveux, silhouette et tenue.
 Les caractéristiques physiques nécessaires mais inconnues peuvent être
-proposées sobrement, jamais présentées comme faits confirmés.
-N'ajoute ni personnage ni meuble gratuit. Un personnage nommé dans
-l'historique n'est pas automatiquement présent dans l'image. Ne montre
-que les personnages physiquement présents à l'instant demandé.
-Ne garde du décor que les
-éléments narrativement importants. Un fond blanc est préférable si le
-lieu est inconnu en style manga ; En style réaliste, fond neutre ou flou.
-En style manga, le fond blanc et quelques traits suffisent.
-Tu ne remplis JAMAIS le décor inconnu avec du mobilier inventé.
-Pour situer un seuil, une porte et son encadrement suffisent.
-Un palier d’immeuble ne doit pas devenir un porche extérieur.
+proposées sobrement ; omets-les des apparences mémorisées.
+Quelques repères suffisent pour situer la scène. Pour un seuil,
+une porte et son encadrement suffisent. Un palier d’immeuble ne doit pas devenir un porche extérieur.
+Respecte le décor connu ; si le lieu est inconnu, un fond blanc peut convenir
+en style manga. En style réaliste, préfère un arrière-plan discret.
 
-STYLE ET LONGUEUR
-Termine par un éclairage, une palette et un style brefs.
-Écris des phrases naturelles et visuelles, PAS un inventaire de tags.
-Privilégie le geste central et les rapports de position aux longues
-énumérations d'anatomie, de vêtements ou de couleurs. N'énonce un détail
-que s'il est établi ou indispensable à la compréhension de l'image.
-Vise 300 à 700 caractères pour la description positive habituelle,
-avec au plus 1100 caractères si la scène l'exige. Place les détails
-ESSENTIELS en premier ; supprime les détails décoratifs en dernier.
-N'évoque pas des bulles de dialogue, planches de BD, signatures ou texte
-dans la description POSITIVE : mets ces exclusions dans negativePrompt.
-L'image ne contient aucun dialogue ni typographie superposée.
+DIRECTION ARTISTIQUE
+Suis le STYLE VISUEL demandé. Traduis-le en choix concrets de composition,
+de rendu, de contraste et de lumière. Un cadrage proche, une expression
+lisible ou une silhouette claire peuvent donner du caractère à l’image.
+Fais passer le ton du passage par l’expression et le cadrage, sans modifier
+l’action, les vêtements ou le décor établis pour produire un effet.
+Écris uniquement des mots-clés ou groupes nominaux séparés par des
+points-virgules. Garde ensemble les traits, la tenue et la pose de chaque
+personne. Exemple de format : plan rapproché ; femme aux cheveux noirs courts,
+lunettes rondes, veste verte ; main droite sur la poignée ; palier intérieur ;
+lumière du matin ; aquarelle.
+Décris chaque personne visible avec son apparence canonique et les traits
+confirmés en mémoire. Complète sobrement les traits stables qui manquent.
+N’utilise aucun nom propre ni identifiant dans le prompt positif.
+Réserve les exclusions à negativePrompt. Garde le prompt positif entièrement
+visuel, sans pensées, sons, dialogue, typographie ni indications techniques.
 
 SORTIE
 Réponds UNIQUEMENT en JSON :
-{"prompt":"description visuelle compacte, spatiale et concrète",
+{"prompt":"cadrage ; sujet et apparence ; pose ; décor ; lumière ; style",
  "negativePrompt":"liste dédoublonnée de quelques exclusions, ou chaîne vide",
  "appearances":[{"id":"ID autorisé","identity":"physique stable",
                  "current":"tenue et pose"}]}
-"appearances" est facultatif. Chaque champ identity/current fait 800
-caractères maximum ; omets un champ incertain plutôt que de l'inventer.
+Renseigne "appearances" pour chaque personne visible identifiée par un ID.
+Dans "identity", liste uniquement les nouveaux traits stables manquants,
+séparés par des points-virgules. Laisse ce champ vide si l'identité est connue.
+Dans "current", indique les vêtements et accessoires visibles de cet instant,
+sans pose. Les deux champs sont indépendants, 800 caractères maximum chacun.
 N'utilise que les IDs autorisés et seulement pour les acteurs visibles.
 N'ajoute ni Markdown, ni dialogue, ni texte visible ni pensées.
 Pas de titre, pas de longues listes, pas d'instructions techniques.
 '''),
         AiMessage(role: 'user',
           content: scene.evidence +
+              (nsfw ? '\n' + BookDefinition.adultContentPreference : '') +
               '\nSTYLE VISUEL : ' + style +
               (negativePrompt.trim().isEmpty ? '' :
                   '\nEXCLUSIONS DU LIVRE : ' + negativePrompt) +
@@ -486,8 +506,14 @@ Pas de titre, pas de longues listes, pas d'instructions techniques.
   }
 }
 
-/// Preserve the director's positive description, adding the Book style
-/// only when missing. Exclusions stay separate for provider-specific handling.
+/// Format the positive prompt as visual groups, keeping provider exclusions
+/// in their separate field.
+String normalizeImageKeywords(String text) => text
+    .split(RegExp(r';|[\r\n]+|[.!?](?=\s|$)'))
+    .map((part) => part.trim())
+    .where((part) => part.isNotEmpty)
+    .join('; ');
+
 String validatedImagePrompt(VisualScene scene, VisualDirection direction,
     {String style = 'illustration cinématographique',
      String negativePrompt = ''}) {
@@ -500,13 +526,29 @@ String validatedImagePrompt(VisualScene scene, VisualDirection direction,
   if (description.length < 30) {
     throw const FormatException('Description visuelle trop courte.');
   }
-  // Exclusions are retained separately in StoredIllustration. Some image
-  // backends (Civitai) support negative_prompt; others (Venice) ignore it.
-  // Never repeat negative words in the positive prompt.
-  // The Book's requested visual style remains effective even if the
-  // director omits the exact expression in its natural-language prompt.
-  final visualStyle = style.trim();
-  final styled = description.toLowerCase().contains(visualStyle.toLowerCase())
-      ? description : description + ' ' + visualStyle + '.';
-  return styled;
+  final parts = <String>[];
+  void add(String text) {
+    for (final group in normalizeImageKeywords(text).split('; ')) {
+      if (group.isEmpty ||
+          parts.any((part) => part.toLowerCase().contains(group.toLowerCase()))) {
+        continue;
+      }
+      parts.add(group);
+    }
+  }
+
+  add(description);
+  for (final appearance in direction.appearances) {
+    for (final character in scene.characters) {
+      if (character.id == appearance.id) add(character.appearance);
+    }
+    for (final identity in scene.visualIdentities[appearance.id] ?? const <String>[]) {
+      add(identity);
+    }
+    add(appearance.identity);
+    add(appearance.current);
+  }
+  add(style);
+  return VisualDirection._validateVisualText(
+      parts.join('; '), scene, maxLength: 6000);
 }

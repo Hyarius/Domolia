@@ -33,6 +33,84 @@ void main() {
     expect((events[3] as ChatLine).text, 'La rue est vide.');
   });
 
+  test('new script headers stay hidden while streaming and retain the voice', () {
+    final decoder = TheatricalScriptDecoder();
+    decoder.add('@L');
+    expect(decoder.preview, isNull);
+    decoder.add('iv|surprise\nVraiment ?');
+    expect(decoder.preview!.name, 'Liv');
+    final events = [...decoder.add('\n*\nElle plie la lettre.\n---\n*\nLe matin.'), ...decoder.finish()];
+    expect((events.first as ChatLine).status, 'surprise');
+    expect((events[1] as ChatLine).speaker, ChatSpeaker.narrator);
+    expect(events[2], isA<ChatSceneChangeOutput>());
+    expect((events.last as ChatLine).text, 'Le matin.');
+  });
+
+  test('SMS dialogue and unmarked prose stay in their own bubbles', () {
+    final events = parse(
+      'Le téléphone vibre.\n\n'
+      '@Camille\n'
+      '> Tu commences tôt.\n'
+      '> Dis toujours.\n\n'
+      'Trois points apparaissent à l’écran.\n\n'
+      '> C’est pour aujourd’hui ?\n\n'
+      'Le téléphone se verrouille.',
+    ).whereType<ChatLine>().toList();
+    expect(events.map((line) => line.speaker), [
+      ChatSpeaker.narrator,
+      ChatSpeaker.character,
+      ChatSpeaker.narrator,
+      ChatSpeaker.character,
+      ChatSpeaker.narrator,
+    ]);
+    expect(events[1].text, 'Tu commences tôt.\nDis toujours.');
+    expect(events[3].name, 'Camille');
+    expect(events[3].text, 'C’est pour aujourd’hui ?');
+  });
+
+  test('streaming preview switches to narration as soon as prose starts', () {
+    final decoder = TheatricalScriptDecoder();
+    decoder.add('@Camille\n> Dis toujours.\n\nTrois points');
+    expect(decoder.preview!.speaker, ChatSpeaker.narrator);
+    expect(decoder.preview!.text, 'Trois points');
+    decoder.add(' apparaissent.\n> C’est urgent ?');
+    expect(decoder.preview!.speaker, ChatSpeaker.character);
+    expect(decoder.preview!.text, 'C’est urgent ?');
+  });
+
+  test('narrator aliases start narration without swallowing the next SMS', () {
+    final events = parse(
+      '@Narrateur\nLe téléphone vibre.\n'
+      '@Camille\n> Dis toujours.\n'
+      '[CHARACTER:Narrator] L’écran s’éteint.',
+    ).cast<ChatLine>();
+    expect(events.map((line) => line.speaker), [
+      ChatSpeaker.narrator,
+      ChatSpeaker.character,
+      ChatSpeaker.narrator,
+    ]);
+    expect(events[0].text, 'Le téléphone vibre.');
+    expect(events[1].text, 'Dis toujours.');
+    expect(events[2].text, 'L’écran s’éteint.');
+  });
+
+  test('an overly long status does not discard a valid reply', () {
+    final events = parse('@Camille|${'a' * 51}\n> Dis toujours.');
+    final reply = events.single as ChatLine;
+    expect(reply.name, 'Camille');
+    expect(reply.status, isNull);
+    expect(reply.text, 'Dis toujours.');
+  });
+
+  test('inline gesture from a local model starts a narrator block', () {
+    final events = parse('@Liv\nHuit francs.\n* Liv tend la main. ---');
+    expect((events.first as ChatLine).name, 'Liv');
+    expect((events.last as ChatLine).speaker, ChatSpeaker.narrator);
+    expect((events.last as ChatLine).text, 'Liv tend la main.');
+    expect(stripIllustrationBlocks('[IMAGE] Boutique.\n* Liv tend la main.'),
+        '* Liv tend la main.');
+  });
+
   test('unmarked stage direction after a quoted PNJ line is narration', () {
     final events = parse(
       '[PERSONNAGE:Léa Monel|essoufflée]\n'
@@ -119,7 +197,7 @@ void main() {
 
   test('the narrator cannot impersonate the player', () {
     for (final speaker in [
-      '[JOUEUR]', '[PLAYER]', '[PERSONNAGE:Vous]',
+      '[JOUEUR]', '[PLAYER]', '[PERSONNAGE:Vous]', '@Joueur', '@Vous|surpris',
     ]) {
       expect(() => parse('$speaker\nJe vole la clef.'), throwsFormatException);
     }
