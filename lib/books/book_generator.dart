@@ -4,6 +4,7 @@ import '../ai/ai_provider.dart';
 import '../ai/ai_task_generation.dart';
 import 'book_definition.dart';
 import 'book_generation_prompt.dart';
+import 'book_lore.dart';
 
 class BookGenerationCancelled implements Exception {
   const BookGenerationCancelled();
@@ -88,6 +89,25 @@ class BookGenerator {
     value['cover'] = source?.toPortableJson()['cover'];
     final book = BookDefinition.importJson(jsonEncode(value));
     book.exportJson();
+    if (source != null) {
+      // Existing records with the same name must retain their stable ID.
+      // Renames with a preserved ID and explicit removals remain possible.
+      void checkIds(Iterable<LoreRecord> before, Iterable<LoreRecord> after) {
+        for (final record in after) {
+          for (final old in before) {
+            if (old.name.trim().toLowerCase() ==
+                record.name.trim().toLowerCase() &&
+                old.id != record.id) {
+              throw const FormatException('Identifiant de Lore modifié.');
+            }
+          }
+        }
+      }
+      checkIds(source.lore.characters, book.lore.characters);
+      checkIds(source.lore.places, book.lore.places);
+      checkIds(source.lore.scenarios, book.lore.scenarios);
+      checkIds(source.lore.events, book.lore.events);
+    }
     return book;
   }
 
@@ -102,10 +122,15 @@ class BookGenerator {
         if (path == 'Livre' && {'cover', 'id'}.contains(entry.key)) continue;
         _requireComplete(value[entry.key], entry.value, '$path.${entry.key}');
       }
-    } else if (example is List && example.isNotEmpty && value is List) {
+    } else if (example is List) {
+      if (value is! List) throw FormatException('Liste requise : $path.');
       for (final item in value) {
-        _requireComplete(item, example.first, path);
+        _requireComplete(item, example.isEmpty ? '' : example.first, path);
       }
+    } else if (example is String && value is! String ||
+        example is int && value is! int ||
+        example is bool && value is! bool) {
+      throw FormatException('Type de champ invalide : $path.');
     }
   }
 }

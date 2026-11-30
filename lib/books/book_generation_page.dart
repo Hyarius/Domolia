@@ -108,10 +108,23 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
     };
     Widget section(String title, Object? oldValue, Object? newValue) {
       final changed = jsonEncode(oldValue) != jsonEncode(newValue);
+      String? counts;
+      if (oldValue is List && newValue is List &&
+          [...oldValue, ...newValue].every((item) => item is Map &&
+              item['id'] is String)) {
+        final oldById = {for (final item in oldValue) item['id']: item};
+        final newById = {for (final item in newValue) item['id']: item};
+        final added = newById.keys.where((id) => !oldById.containsKey(id)).length;
+        final removed = oldById.keys.where((id) => !newById.containsKey(id)).length;
+        final modified = newById.keys.where((id) => oldById.containsKey(id) &&
+            jsonEncode(oldById[id]) != jsonEncode(newById[id])).length;
+        if (changed) counts = '$added ajout(s), $removed suppression(s), '
+            '$modified modification(s)';
+      }
       return ExpansionTile(
         title: Text(title),
-        subtitle: Text(widget.source == null ? 'Nouveau'
-            : changed ? 'Modifié' : 'Inchangé'),
+        subtitle: Text(counts ?? (widget.source == null ? 'Nouveau'
+            : changed ? 'Modifié' : 'Inchangé')),
         children: [
           if (widget.source != null && changed)
             _jsonBlock('Avant', oldValue),

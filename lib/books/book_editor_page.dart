@@ -172,7 +172,8 @@ class BookEditorPageState extends State<BookEditorPage> {
       await _persist((current) => current.copyWith(
         title: title,
         narrativeStyle: style,
-        openingMessages: openings,
+        openingMessages: _openings.text == current.openingMessages.join('\n')
+            ? current.openingMessages : openings,
         tuning: current.tuning.copyWith(
           styleKeywords: NarrativeTuning.parseKeywords(_keywords.text)),
         illustrationSettings: current.illustrationSettings.copyWith(
@@ -254,7 +255,8 @@ class BookEditorPageState extends State<BookEditorPage> {
     await _persist((current) => current.copyWith(
       title: title,
       narrativeStyle: style,
-      openingMessages: openings,
+      openingMessages: _openings.text == current.openingMessages.join('\n')
+            ? current.openingMessages : openings,
       tuning: current.tuning.copyWith(
         styleKeywords: NarrativeTuning.parseKeywords(_keywords.text)),
       illustrationSettings: current.illustrationSettings.copyWith(
