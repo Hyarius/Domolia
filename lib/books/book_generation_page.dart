@@ -85,10 +85,12 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
       await widget.onApply(draft);
       if (mounted) Navigator.pop(context, draft);
     } catch (_) {
-      if (mounted) setState(() {
-        _applying = false;
-        _error = 'Impossible de sauvegarder le Livre. Le brouillon est conservé.';
-      });
+      if (mounted) {
+        setState(() {
+          _applying = false;
+          _error = 'Impossible de sauvegarder le Livre. Le brouillon est conservé.';
+        });
+      }
     }
   }
 
@@ -118,8 +120,10 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
         final removed = oldById.keys.where((id) => !newById.containsKey(id)).length;
         final modified = newById.keys.where((id) => oldById.containsKey(id) &&
             jsonEncode(oldById[id]) != jsonEncode(newById[id])).length;
-        if (changed) counts = '$added ajout(s), $removed suppression(s), '
-            '$modified modification(s)';
+        if (changed) {
+          counts = '$added ajout(s), $removed suppression(s), '
+              '$modified modification(s)';
+        }
       }
       return ExpansionTile(
         title: Text(title),

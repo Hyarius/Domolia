@@ -38,10 +38,10 @@ class BookGenerator {
 
     for (var attempt = 0; attempt <= maxRepairs; attempt++) {
       checkCancelled();
-      final transport = provider;
+      final transport = provider is AiStructuredJsonProvider
+          ? provider as AiStructuredJsonProvider : null;
       final String response;
-      if (transport is AiStructuredJsonProvider &&
-          transport.supportsStructuredJson(config)) {
+      if (transport != null && transport.supportsStructuredJson(config)) {
         response = await transport.completeJson(config,
           messages: messages, schema: BookGenerationPrompt.schema,
           maxTokens: settings.maxOutputTokens);
