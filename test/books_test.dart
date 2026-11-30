@@ -409,17 +409,26 @@ void main() {
     final input = find.byKey(const ValueKey('bookGenerationInstructions'));
     final run = find.byKey(const ValueKey('bookGenerationRun'));
     await tester.enterText(input, 'Une histoire');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
     await tester.tap(run);
     await tester.pumpAndSettle();
     expect(library.books, isEmpty);
+    expect(provider.calls, 1);
     expect(find.text('Proposition 1'), findsOneWidget);
     await tester.enterText(input, 'Change le titre');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
     await tester.tap(run);
     await tester.pumpAndSettle();
     expect(library.books, isEmpty);
+    expect(provider.calls, 2);
     expect(find.text('Proposition 2'), findsOneWidget);
+    expect(provider.calls, 2);
     final apply = find.byKey(const ValueKey('bookGenerationApply'));
     await tester.scrollUntilVisible(apply, 350,
       scrollable: find.descendant(
@@ -466,9 +475,14 @@ void main() {
     final input = find.byKey(const ValueKey('bookGenerationInstructions'));
     final run = find.byKey(const ValueKey('bookGenerationRun'));
     await tester.enterText(input, 'Change le titre');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
     await tester.tap(run);
     await tester.pumpAndSettle();
+    expect(provider.calls, 1);
+    expect(find.text('Proposition 1'), findsOneWidget);
     expect(library.byId(book.id)?.title, 'Original');
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -476,7 +490,10 @@ void main() {
     await tester.tap(edit);
     await tester.pumpAndSettle();
     await tester.enterText(input, 'Change le titre');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(run);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
     await tester.tap(run);
     await tester.pumpAndSettle();
     final apply = find.byKey(const ValueKey('bookGenerationApply'));

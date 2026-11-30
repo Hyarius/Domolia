@@ -141,9 +141,9 @@ void main() {
           'code': 'unsupported_value', 'param': 'response_format',
         }}), 400);
       }
-      return http.Response(jsonEncode({'choices': [
+      return http.Response.bytes(utf8.encode(jsonEncode({'choices': [
         {'message': {'content': response()}},
-      ]}), 200);
+      ]})), 200, headers: {'content-type': 'application/json; charset=utf-8'});
     }));
     final book = await BookGenerator(provider).generate(
       instructions: 'Create', configuration: const AiConfiguration(

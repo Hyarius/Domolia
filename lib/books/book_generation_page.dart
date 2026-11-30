@@ -69,6 +69,8 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
     final profile = _profile;
     final prompt = _instructions.text.trim();
     if (profile == null || prompt.isEmpty) return;
+    // Hide the keyboard so the resulting draft and actions remain visible.
+    FocusScope.of(context).unfocus();
     setState(() => _error = null);
     final previous = _controller.draft;
     await _controller.generate(prompt, profile);
