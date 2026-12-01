@@ -77,6 +77,8 @@ class AiExchange {
   String? stage;
   /// Stable originating player message, shared by both AI exchanges.
   int? playerEventId;
+  /// Correlation ID for an out-of-character discussion, not a story turn.
+  String? discussionId;
   int? statusCode;
   bool truncated = false;
   int totalResponseBytes = 0;
@@ -187,6 +189,7 @@ class AiExchange {
     'provider': provider,
     if (stage != null) 'stage': stage,
     if (playerEventId != null) 'playerEventId': playerEventId,
+    if (discussionId != null) 'discussionId': discussionId,
     'credentialsRedacted': true,
     'request': {
       'method': method,
