@@ -26,6 +26,7 @@ class AiUsageRecord {
   final int? requestCharacters, requestBytes, playerEventId;
 
   String get task {
+    if (stage == 'narrator_discussion') return 'Discussion hors-jeu';
     if (stage.startsWith('narrator_')) return 'Narrateur';
     if (stage == 'jsonifier') return 'JSONificateur';
     if (stage == 'live_memory') return 'Live Memory';
