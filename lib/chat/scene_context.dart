@@ -149,6 +149,13 @@ Arrête-toi avant une décision du joueur, sans menu ni relance automatique. Pr�
       'Rythme : ${NarrativeTuning.pacingDescriptions[tuning.scenePacing - 1]}',
       if (tuning.styleKeywords.isNotEmpty) tuning.styleKeywords.join(', '),
       theatricalNarratorProtocol.trim(),
+      // Cold-start models have no previous dialogue to imitate. Show the
+      // wire format without adding fictional events to the Party history.
+      if (!recent.any((m) => m.role == 'assistant' &&
+          RegExp(r'(^|\n)@').hasMatch(m.content)))
+        'Exemple de syntaxe hors récit (ne pas recopier) :\n'
+        '@Mina\nLa porte est ouverte.\n'
+        'Un seul nom par ligne, suivi d’une réplique complète.',
       if (suggestImages) theatricalIllustrationInstruction,
       if (briefing.isNotEmpty) 'Livre\n$briefing',
       if (canon.isNotEmpty) 'Fiches du Livre\n$canon',
