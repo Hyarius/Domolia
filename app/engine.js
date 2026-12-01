@@ -1,0 +1,146 @@
+import {contractFor} from './contracts.js';
+import {assert,object,string,strings,uid,propose,bookFields,castFields,sceneContext,people,perspective,project,lastAnchor,validateFacts,validateBook} from './domain.js';
+import {rolesText as prompt} from './prompts.js';
+import {chatBody,decodeJson,unpack,transport,jsonObject} from './provider.js';
+
+export const bookContract={text:['title','premise (obligatoire)','lore','voice','art'],localImage:['cover'],textLists:['places','rules','groups','relations','history','threads','secrets','openings'],cast:{fields:castFields,lists:['knowledge','secrets','references'],required:['id','name']}};
+const message=(role,content)=>({role,content});
+const json=value=>JSON.stringify(value);
+export const changedRun=(value,expected)=>({store:'runs',expected,value:{...value,rev:(expected ?? 0)+1,updated:Date.now()}});
+export class Operation {
+  constructor(store,config,kind,scope,input,notify=()=>{},send=transport) {
+    this.store=store;this.config=structuredClone(config);this.notify=notify;this.send=send;
+    this.abort=new AbortController();
+    this.record={id:uid(),kind,scope,input,state:'preparing',started:Date.now(),steps:[]};
+  }
+  async state(state,detail) {
+    Object.assign(this.record,{state,detail});
+    if (detail) this.record.steps.push({state,detail,time:Date.now()});
+    await this.store.put('ops',this.record);this.notify(this.record);
+  }
+  async run(work) {
+    await this.state('preparing','Préparation');
+    try {
+      const {items=[],result}=await work();
+      this.abort.signal.throwIfAborted();
+      const completed={...this.record,state:'done',ended:Date.now(),detail:'Terminé'};
+      await this.store.write([...items,{store:'ops',value:completed}]);this.record=completed;this.notify(completed);
+      return result;
+    } catch (e) {
+      this.record.error=String(e.message || e);this.record.ended=Date.now();
+      await this.state(this.abort.signal.aborted?'interrupted':'failed',this.record.error);throw e;
+    }
+  }
+  route(role) {
+    const route=this.config.routes[role];
+    const profile=this.config.profiles.find(p=>p.id===route?.profile);
+    assert(profile && string(route.model),'Configurez le modèle « '+role+' » dans les paramètres IA.');
+    return {route,profile};
+  }
+  async exchange(role,profile,path,body,read) {
+    this.abort.signal.throwIfAborted();
+    const rec={id:uid(),operation:this.record.id,scope:this.record.scope,role,provider:profile.name,url:profile.base+path,method:body===null?'GET':'POST',headers:{'Content-Type':'application/json'},request:body,started:Date.now()};
+    await this.state('running',role+' · '+(body?.model || 'catalogue'));
+    await this.store.put('calls',rec);
+    try {
+      const r=await this.send(profile,path,body,this.abort.signal);
+      Object.assign(rec,{response:r.raw,status:r.status,contentType:r.type});
+      this.abort.signal.throwIfAborted();
+      assert(r.status>=200 && r.status<300,'HTTP '+r.status+' · '+r.raw.slice(0,350));
+      const parsed=await read(r);
+      rec.parsed=parsed;rec.usage=parsed?.usage ?? null;rec.cost=rec.usage?.cost ?? null;rec.validation='accepté';
+      return parsed;
+    } catch(e) {rec.validation='rejeté';rec.error=String(e.message || e);throw e;}
+    finally {rec.duration=Date.now()-rec.started;await this.store.put('calls',rec);}
+  }
+  async ask(role,instructions,payload,validate=null) {
+    const {profile,route}=this.route(role);
+    let feedback=null;
+    for (let attempt=0;attempt<(validate?2:1);attempt++) {
+      const messages=[message('system',instructions),message('user',typeof payload==='string'?payload:json(payload))];
+      if (feedback) messages.push(message('user',feedback));
+      const body=chatBody(profile,route,messages,validate?contractFor(instructions):null,this.config.stream);
+      let invalid=false;
+      try {
+        const data=await this.exchange(role,profile,'/chat/completions',body,r=>{
+          const parsed=unpack(r.raw,r.type);
+          try {parsed.value=validate?validate(decodeJson(parsed.text)):parsed.text.trim();}
+          catch(e) {invalid=true;feedback='Reprends la réponse complète. Validation : '+e.message+'\nRéponse précédente : '+parsed.text;throw e;}
+          return parsed;
+        });
+        return data.value;
+      } catch(e) {
+        if (!invalid || attempt || this.abort.signal.aborted) throw e;
+        await this.state('repairing',feedback.split('\n')[0]);
+      }
+    }
+  }
+}
+
+function stageResult(v,run) {
+  assert(strings(v.present) && Array.isArray(v.discoveries) && string(v.direction),'Plan de scène incomplet.');
+  validateBook({version:2,premise:'validation',cast:v.discoveries});
+  const old=people(run).map(c=>c.id), fresh=v.discoveries.map(c=>c.id);
+  assert(fresh.every(id=>!old.includes(id)) && v.present.every(id=>[...old,...fresh].includes(id)),'Personnage absent ou dupliqué dans le plan.');
+  return v;
+}
+const issues=v=>{assert(strings(v.issues),'Liste des incohérences attendue.');return v;};
+export async function play(op,run,action,{edited=null,fork=false}={}) {
+  assert(string(action),'Écrivez votre initiative.');
+  return op.run(async()=>{
+    const context=sceneContext(run,action);
+    const plan=await op.ask('stage',prompt.stage,context,v=>stageResult(v,run));
+    const known=people(run);
+    const actors=plan.present.map(id=>known.some(c=>c.id===id)?perspective(run,id):plan.discoveries.find(c=>c.id===id));
+    const {secrets,cast,...publicCanon}=run.canon;
+    const frame={canon:publicCanon,present:actors,direction:plan.direction,stakes:plan.stakes,action,recent:context.recent,recall:context.recall,preferences:run.preferences};
+    let prose=edited ?? await op.ask('narration',prompt.narration,frame);
+    const check=()=>op.ask('review',prompt.review,{context,plan,action,prose},v=>{
+      issues(v);validateFacts(v.facts,action,prose,[...known,...plan.discoveries].map(c=>c.id));return v;
+    });
+    let report=await check();
+    if (report.issues.length && edited===null) {
+      await op.state('repairing',report.issues.join('\n'));
+      prose=await op.ask('narration',prompt.narration,{...frame,draft:prose,corrections:report.issues});report=await check();
+    }
+    assert(!report.issues.length,'Relecture : '+report.issues.join(' · '));
+    await op.state('validating','Validation du passage et de ses sources');
+    const t={id:uid(),action,prose,present:plan.present,discoveries:plan.discoveries,facts:report.facts.map(f=>({...f,id:uid()})),operation:op.record.id,time:Date.now()};
+    const entry=changedRun({...run,turns:[...run.turns,t]},fork?null:run.rev);
+    return {items:[entry],result:entry.value};
+  });
+}
+export async function workshop(op,book,request) {
+  assert(string(request),'Décrivez votre idée.');
+  return op.run(async()=>{
+    const prior=book?.data || null;
+    const brief=await op.ask('author',prompt.brief,{request,prior},v=>{assert(string(v.intent) && strings(v.constraints) && strings(v.sections),'Brief incomplet.');return v;});
+    let critique=[];
+    for (let i=0;i<2;i++) {
+      const candidate=await op.ask('author',prompt.author,{request,brief,prior,contract:bookContract,critique},v=>{
+        assert(string(v.summary),'Résumé du changement absent.');return {...v,data:propose(prior,v.changes)};
+      });
+      const audit=await op.ask('review',prompt.auditBook,{request,brief,prior,candidate:candidate.data},issues);
+      if (!audit.issues.length) {
+        const draft={id:uid(),base:book?.id || null,expected:book?.rev ?? null,data:candidate.data,summary:candidate.summary,operation:op.record.id};
+        return {items:[{store:'drafts',value:draft}],result:draft};
+      }
+      critique=audit.issues;await op.state('repairing',critique.join('\n'));
+    }
+    throw Error('Le Livre reste en révision : '+critique.join(' · '));
+  });
+}
+export async function aside(op,run,question) {
+  return op.run(async()=>{
+    const operations=new Set(run.turns.map(t=>t.operation));
+    const calls=(await op.store.all('calls')).filter(c=>operations.has(c.operation) || c.scope===run.id).map(c=>({id:c.id,role:c.role,model:c.request?.model,validation:c.validation,error:c.error}));
+    const answer=await op.ask('aside',prompt.aside,{history:run.asides,question,context:sceneContext(run,question),timeline:run.turns.map(({id,action,prose})=>({id,action,prose})),images:run.images.map(({plan,verdict,turn})=>({plan,verdict,turn})),calls},v=>{
+      assert(string(v.answer),'Réponse hors-jeu absente.');
+      if (v.correction!=null) assert(project(run).history.some(f=>f.id===v.correction.fact) && string(v.correction.value),'Correction sans source.');return v;
+    });
+    const row={...answer,id:uid(),question,anchor:lastAnchor(run),operation:op.record.id};
+    const entry=changedRun({...run,asides:[...run.asides,row]},run.rev);
+    return {items:[entry],result:entry.value};
+  });
+}
+
