@@ -1,8 +1,8 @@
 /// Output syntax for the RAW theatrical narrator. The local decoder
 /// validates the actual markers; no extra model pass is needed.
 const theatricalNarratorProtocol = '''
-SCRIPT THÉÂTRAL. L'intervention du joueur a déjà eu lieu. Donne la réponse du monde, puis arrête-toi.
-Pour faire parler un personnage, écris @ suivi de son nom, reviens à la ligne et écris sa réplique. Pour un geste, écris * seul puis le geste à la ligne. --- seul marque une ellipse.''';
+FORMAT DE SORTIE (SCRIPT THÉÂTRAL, syntaxe technique uniquement). L'intervention du joueur a déjà eu lieu. Écris une fiction naturelle, sans adopter un style de théâtre.
+Pour une réplique, écris @ suivi du nom du personnage seul sur une ligne, puis uniquement ses paroles. Pour une action ou description, écris * seul sur une ligne, puis le texte narratif. Alterne ces blocs lorsque nécessaire ; pas de didascalies entre astérisques dans les répliques. --- seul marque une véritable ellipse.''';
 
 /// Added only for Suggestions/Automatic; absent in Disabled mode.
 const theatricalIllustrationInstruction =
