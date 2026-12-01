@@ -203,6 +203,8 @@ void main() {
     expect(prompt, contains('fiction vivante et naturelle'));
     expect(prompt, contains('syntaxe technique uniquement'));
     expect(prompt, contains('uniquement ses paroles'));
+    expect(prompt, contains('Une question adressée à un PNJ reçoit sa réponse en dialogue'));
+    expect(prompt, contains('faits exacts du Livre et des souvenirs'));
     expect(prompt, contains('sans minimum'));
     expect(prompt, contains('STYLE PERSONNALISÉ'));
     expect(prompt, isNot(contains('quelque chose à obtenir')));
