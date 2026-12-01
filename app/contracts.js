@@ -5,7 +5,7 @@ const list=items=>({type:'array',items});
 const texts=list(text);
 const obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
 const actor=obj({id:text,name:text,identity:text,appearance:text,voice:text,motives:text,knowledge:texts,secrets:texts,references:texts},['id','name']);
-const fact=obj({kind:{enum:kinds},key:text,value:text,owner:text,witnesses:texts,source:{enum:['action','prose']},quote:text});
+const fact=obj({kind:{enum:kinds},key:text,value:text,owner:text,witnesses:texts,evidence:text});
 const changes={};
 for(const k of ['title','premise','lore','voice','art','cover'])changes[k]={anyOf:[text,{type:'null'}]};
 for(const k of ['rules','places','groups','relations','history','threads','secrets','openings'])changes[k]={anyOf:[texts,{type:'null'}]};

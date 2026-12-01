@@ -97,7 +97,11 @@ export function sceneContext(run, action) {
 export function perspective(run,actor) {
   const c = people(run).find(x=>x.id === actor);
   assert(c,'Personnage absent du registre.');
-  return {...c, facts:project(run).current.filter(f=>f.owner === actor || f.witnesses.includes(actor))};
+  const known = new Map();
+  for (const f of project(run).history) {
+    if (f.owner === actor || f.witnesses.includes(actor)) known.set(JSON.stringify([f.owner,f.kind,f.key]),f);
+  }
+  return {...c, facts:[...known.values()]};
 }
 export const lastAnchor = r => r.turns.at(-1)?.id || null;
 

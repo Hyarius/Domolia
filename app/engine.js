@@ -53,13 +53,13 @@ export class Operation {
     } catch(e) {rec.validation='rejeté';rec.error=String(e.message || e);throw e;}
     finally {rec.duration=Date.now()-rec.started;await this.store.put('calls',rec);}
   }
-  async ask(role,instructions,payload,validate=null) {
+  async ask(role,instructions,payload,validate=null,schema=contractFor(instructions)) {
     const {profile,route}=this.route(role);
     let feedback=null;
     for (let attempt=0;attempt<(validate?2:1);attempt++) {
       const messages=[message('system',instructions),message('user',typeof payload==='string'?payload:json(payload))];
       if (feedback) messages.push(message('user',feedback));
-      const body=chatBody(profile,route,messages,validate?contractFor(instructions):null,this.config.stream);
+      const body=chatBody(profile,route,messages,validate?schema:null,this.config.stream);
       let invalid=false;
       try {
         const data=await this.exchange(role,profile,'/chat/completions',body,r=>{
@@ -85,6 +85,12 @@ function stageResult(v,run) {
   return v;
 }
 const issues=v=>{assert(strings(v.issues),'Liste des incohérences attendue.');return v;};
+export function sourcePassages(action,prose) {
+  return Object.entries({action,prose}).flatMap(([source,body])=>{
+    const segments=body.match(/[^.!?…\n]+[.!?…]*|[.!?…]+/gu) || [body];
+    return segments.map(q=>q.trim()).filter(Boolean).map((quote,i)=>({id:source[0]+(i+1),source,quote}));
+  });
+}
 export async function play(op,run,action,{edited=null,fork=false}={}) {
   assert(string(action),'Écrivez votre initiative.');
   return op.run(async()=>{
@@ -95,9 +101,26 @@ export async function play(op,run,action,{edited=null,fork=false}={}) {
     const {secrets,cast,...publicCanon}=run.canon;
     const frame={canon:publicCanon,present:actors,direction:plan.direction,stakes:plan.stakes,action,recent:context.recent,recall:context.recall,preferences:run.preferences};
     let prose=edited ?? await op.ask('narration',prompt.narration,frame);
-    const check=()=>op.ask('review',prompt.review,{context,plan,action,prose},v=>{
-      issues(v);validateFacts(v.facts,action,prose,[...known,...plan.discoveries].map(c=>c.id));return v;
-    });
+    const check=()=>{
+      const actors=[...known,...plan.discoveries].map(c=>c.id);
+      const evidence=sourcePassages(action,prose);
+      const schema=structuredClone(contractFor(prompt.review));
+      const fields=schema.properties.facts.items.properties;
+      fields.owner={enum:['world','player',...actors]};
+      fields.witnesses.items={enum:['player',...actors]};
+      fields.evidence={enum:evidence.map(x=>x.id)};
+      return op.ask('review',prompt.review,{context,plan,action,prose,evidence},v=>{
+        issues(v);
+        if(v.issues.length)return {...v,facts:[]};
+        assert(Array.isArray(v.facts),'Relevé de mémoire absent.');
+        const facts=v.facts.map(({evidence:id,...f})=>{
+          const passage=evidence.find(x=>x.id===id);
+          assert(passage,'Source numérotée inconnue.');
+          return {...f,source:passage.source,quote:passage.quote};
+        });
+        validateFacts(facts,action,prose,actors);return {...v,facts};
+      },schema);
+    };
     let report=await check();
     if (report.issues.length && edited===null) {
       await op.state('repairing',report.issues.join('\n'));

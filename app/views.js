@@ -16,7 +16,7 @@ function cover(b,media) {
   return src?'<img alt="" src="'+esc(src)+'">':'<div class="typocover" aria-hidden="true">'+esc(title(b)[0])+'</div>';
 }
 export function home(books,runs,media) {
-  const recent=runs.toSorted((a,b)=>b.updated-a.updated),r=recent[0],featured=r?.canon || books[0]?.data;
+  const recent=runs.slice().sort((a,b)=>b.updated-a.updated),r=recent[0],featured=r?.canon || books[0]?.data;
   return '<h1>Bibliothèque</h1>'+(featured?'<section class="hero"><div class="copy"><small>'+(r?'Dernière lecture':'Univers à découvrir')+'</small><h2>'+esc(r?.label || title(featured))+'</h2>'+nav(r?'read/'+r.id:'book/'+books[0].id,r?'Reprendre la lecture':'Ouvrir le livre')+'</div><div>'+cover(featured,media)+'</div></section>':'')+'<div class="bar between"><h2>Mes livres</h2>'+button('newBook','Créer un livre','','primary')+'</div><div class="shelf">'+books.map(b=>'<button class="bookrow" data-nav="book/'+esc(b.id)+'"><span class="thumb">'+cover(b.data,media)+'</span><span><strong>'+esc(title(b.data))+'</strong><small>'+esc(b.data.premise)+'</small></span></button>').join('')+'</div>'+(recent.length?'<h2>Mes parties</h2>'+recent.map(r=>nav('read/'+r.id,r.label+' · '+r.turns.length+' passages','runlink')).join(''):'');
 }
 export function book(b,runs,drafts) {
@@ -37,7 +37,7 @@ export function reader(r,media) {
 }
 export function memory(r) {
   const {history,current}=project(r),active=new Set(current.map(f=>f.id));
-  return back('read/'+r.id,'Lecture')+'<h1>Mémoire</h1>'+(!history.length?'<p>Les faits établis apparaîtront ici avec leur source.</p>':'')+history.toReversed().map(f=>'<article class="panel"><small>'+esc(f.kind)+' · '+esc(f.owner)+' · '+(active.has(f.id)?'actuel':'antérieur')+'</small><h3>'+esc(f.value)+'</h3><p>« '+esc(f.quote)+' »</p><p><small>Témoins · '+esc(f.witnesses.join(', ') || 'aucun consigné')+(f.supersedes?' · remplace '+esc(f.supersedes):'')+'</small></p><div class="tools">'+button('source','Voir le passage',f.turn)+button('fix','Corriger',f.id)+button('forget','Retirer',f.id)+'</div></article>').join('');
+  return back('read/'+r.id,'Lecture')+'<h1>Mémoire</h1>'+(!history.length?'<p>Les faits établis apparaîtront ici avec leur source.</p>':'')+history.slice().reverse().map(f=>'<article class="panel"><small>'+esc(f.kind)+' · '+esc(f.owner)+' · '+(active.has(f.id)?'actuel':'antérieur')+'</small><h3>'+esc(f.value)+'</h3><p>« '+esc(f.quote)+' »</p><p><small>Témoins · '+esc(f.witnesses.join(', ') || 'aucun consigné')+(f.supersedes?' · remplace '+esc(f.supersedes):'')+'</small></p><div class="tools">'+button('source','Voir le passage',f.turn)+button('fix','Corriger',f.id)+button('forget','Retirer',f.id)+'</div></article>').join('');
 }
 export function asides(r) {
   return back('read/'+r.id,'Lecture')+'<h1>Les coulisses</h1>'+r.asides.map(a=>'<article class="turn"><p class="initiative">'+esc(a.question)+'</p><p class="reading">'+esc(a.answer)+'</p>'+(a.correction?button('suggestion','Examiner la correction',a.id):'')+'</article>').join('')+form('aside',area('question','Question au narrateur'),'Demander');

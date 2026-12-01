@@ -32,7 +32,8 @@ function imageData(raw) {
 export async function illustrate(op,run,turnId,feedback='') {
   return op.run(async()=>{
     const index=run.turns.findIndex(t=>t.id===turnId);assert(index>=0,'Passage absent.');
-    const past={...run,turns:run.turns.slice(0,index+1)};
+    const turns=run.turns.slice(0,index+1),anchors=new Set(turns.map(t=>t.id));
+    const past={...run,turns,edits:run.edits.filter(e=>e.anchor===null || anchors.has(e.anchor))};
     const t=past.turns.at(-1), cast=people(past).filter(c=>t.present.includes(c.id));
     const prior=run.images.filter(i=>past.turns.some(t=>t.id===i.turn));
     const art=run.art ?? run.canon.art ?? 'Illustration littéraire';
