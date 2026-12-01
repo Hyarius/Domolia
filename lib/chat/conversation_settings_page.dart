@@ -230,6 +230,7 @@ class _ConversationSettingsPageState extends State<ConversationSettingsPage> {
       AiNarrativeTask.jsonifier => 'JSONificateur',
       AiNarrativeTask.optimizer => 'Optimiseur de Lore',
       AiNarrativeTask.memory => 'Extraction mémoire',
+      AiNarrativeTask.bookCreator => 'Création de Livres',
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: DomoliaSpacing.compact),

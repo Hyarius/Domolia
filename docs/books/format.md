@@ -79,3 +79,8 @@ SQLite utilise le schéma **v14** et conserve le JSON portable dans `books.defin
 L'export n'inclut jamais clé API, OAuth, profils IA, `profile_id`, diagnostics, échanges techniques, mémoires ou Parties. Les profils AI restent une liaison **locale**, non portée par le Livre. Une collision d'ID de Livre lors d'un import génère un nouvel ID sans écraser l'existant. Les versions futures inconnues sont rejetées.
 
 **Séparation des données :** le Livre contient le canon et les paramètres artistiques, la Partie contient les intentions et ses images locales, tandis que la configuration et les secrets API restent dans l'appareil.
+
+
+### Création assistée par IA
+
+Voir [Création et modification de Livres avec l’IA](ai-book-creator.md). Le format portable reste inchangé.

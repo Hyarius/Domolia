@@ -728,6 +728,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Expanded(child: _page == _Page.home ? _buildHome()
           : _page == _Page.books ? BookLibraryPage(
               library: _books, onOpen: _openBook,
+              ai: _ai, taskRouting: _taskRouting,
             )
           : _page == _Page.book && _selectedBookId != null &&
                   _books.byId(_selectedBookId!) != null
@@ -738,6 +739,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   imagePreferences: _imagePreferences,
                   library: _books,
                   ai: _ai,
+                  taskRouting: _taskRouting,
                   onPlay: _openBookSession,
                 )
           : _page == _Page.chat ? GroupChatPage(

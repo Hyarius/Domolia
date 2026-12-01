@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ai/ai_controller.dart';
 import '../ai/ai_provider.dart';
+import '../ai/ai_task_routing.dart';
+import 'book_generation_page.dart';
 import '../theme/domolia_theme.dart';
 import '../chat/narrative_tuning_editor.dart';
 import '../chat/narrator.dart';
@@ -32,11 +34,13 @@ class BookEditorPage extends StatefulWidget {
     this.initialTab = 0,
     this.onExportBookJson,
     this.imagePreferences,
+    this.taskRouting,
   });
 
   final BookDefinition book;
   final BookLibraryController library;
   final AiConnectionController ai;
+  final AiTaskRouting? taskRouting;
   final Future<void> Function(BookDefinition book, BookSession session) onPlay;
   final int initialTab;
   final BookFileWriter? onExportBookJson;
@@ -168,7 +172,8 @@ class BookEditorPageState extends State<BookEditorPage> {
       await _persist((current) => current.copyWith(
         title: title,
         narrativeStyle: style,
-        openingMessages: openings,
+        openingMessages: _openings.text == current.openingMessages.join('\n')
+            ? current.openingMessages : openings,
         tuning: current.tuning.copyWith(
           styleKeywords: NarrativeTuning.parseKeywords(_keywords.text)),
         illustrationSettings: current.illustrationSettings.copyWith(
@@ -250,7 +255,8 @@ class BookEditorPageState extends State<BookEditorPage> {
     await _persist((current) => current.copyWith(
       title: title,
       narrativeStyle: style,
-      openingMessages: openings,
+      openingMessages: _openings.text == current.openingMessages.join('\n')
+            ? current.openingMessages : openings,
       tuning: current.tuning.copyWith(
         styleKeywords: NarrativeTuning.parseKeywords(_keywords.text)),
       illustrationSettings: current.illustrationSettings.copyWith(
@@ -258,6 +264,39 @@ class BookEditorPageState extends State<BookEditorPage> {
         negativePrompt: _negativePrompt.text.trim()),
       lore: lore,
     ));
+  }
+
+  Future<void> _generateBook() async {
+    final routing = widget.taskRouting;
+    if (routing == null || _coverBusy || _resettingSettings) return;
+    if (!await _save() || !mounted) return;
+    final source = _book;
+    await Navigator.push<BookDefinition>(context,
+      MaterialPageRoute(builder: (_) => BookGenerationPage(
+        ai: widget.ai, routing: routing, source: source,
+        onApply: (draft) async {
+          await _saveTail;
+          final current = await widget.library.store.findBook(source.id);
+          if (!mounted || current == null ||
+              current.exportJson() != source.exportJson() ||
+              draft.id != source.id) {
+            throw StateError('Le Livre a changé depuis la génération.');
+          }
+          // Do not change editor state until storage succeeds.
+          await widget.library.save(draft);
+          if (!mounted) return;
+          setState(() {
+            _book = draft;
+            _title.text = draft.title;
+            _style.text = draft.narrativeStyle;
+            _keywords.text = draft.tuning.styleKeywords.join(', ');
+            _openings.text = draft.openingMessages.join('\n');
+            _visualStyle.text = draft.illustrationSettings.style;
+            _negativePrompt.text = draft.illustrationSettings.negativePrompt;
+            _savedRevision = ++_editRevision;
+          });
+        },
+      )));
   }
 
   Future<void> _generateCover() async {
@@ -576,6 +615,16 @@ class BookEditorPageState extends State<BookEditorPage> {
                 textAlign: TextAlign.center),
             ),
           ),
+          if (widget.taskRouting != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: OutlinedButton.icon(
+                key: const ValueKey('bookEditAi'),
+                onPressed: _coverBusy || _resettingSettings ? null : _generateBook,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Modifier avec l’IA'),
+              ),
+            ),
           const SizedBox(height: 10),
           Expanded(child: IndexedStack(
             index: _tab,

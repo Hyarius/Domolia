@@ -16,6 +16,7 @@ class AiConfiguration {
     required this.model,
     required this.apiKey,
     this.reasoningEffort,
+    this.responseTimeout,
   });
 
   final String baseUrl;
@@ -23,9 +24,17 @@ class AiConfiguration {
   final String apiKey;
   /// Optional Responses API knob; ignored by generic Chat Completions.
   final String? reasoningEffort;
+  /// Optional task-specific header/body or stream-idle deadline.
+  final Duration? responseTimeout;
 
   AiConfiguration withReasoning(String? effort) => AiConfiguration(
     baseUrl: baseUrl, model: model, apiKey: apiKey, reasoningEffort: effort,
+    responseTimeout: responseTimeout,
+  );
+
+  AiConfiguration withResponseTimeout(Duration timeout) => AiConfiguration(
+    baseUrl: baseUrl, model: model, apiKey: apiKey,
+    reasoningEffort: reasoningEffort, responseTimeout: timeout,
   );
 }
 
@@ -120,6 +129,16 @@ abstract interface class AiChatProvider {
   });
 }
 
+
+/// Optional native JSON-schema transport, selected only for known support.
+abstract interface class AiStructuredJsonProvider {
+  bool supportsStructuredJson(AiConfiguration configuration);
+  Future<String> completeJson(AiConfiguration configuration, {
+    required List<AiMessage> messages,
+    required Map<String, Object?> schema,
+    required int maxTokens,
+  });
+}
 
 class AiStreamChunk {
   const AiStreamChunk({
@@ -221,6 +240,22 @@ abstract interface class AiToolCallingChatProvider {
     required List<AiToolDefinition> tools,
     int maxTokens,
   });
+}
+
+class _StructuredOutputUnsupported implements Exception {
+  const _StructuredOutputUnsupported();
+}
+
+bool _structuredOutputUnsupported(List<int> bytes) {
+  try {
+    final error = (jsonDecode(utf8.decode(bytes)) as Map)['error'] as Map;
+    final param = error['param'];
+    return param is String && param.startsWith('response_format') &&
+        const {'unsupported_value', 'unsupported_parameter',
+          'invalid_parameter', 'invalid_value'}.contains(error['code']);
+  } catch (_) {
+    return false;
+  }
 }
 
 class AiToolsUnsupportedException extends AiProviderException {
@@ -388,7 +423,7 @@ String validatedAiModel(String value) {
   return model;
 }
 
-class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatProvider, AiToolCallingChatProvider {
+class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatProvider, AiToolCallingChatProvider, AiStructuredJsonProvider {
   OpenAiCompatibleChatProvider({http.Client? client, this.diagnostics})
       : _client = client ?? http.Client();
 
@@ -399,6 +434,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     AiConfiguration configuration,
     String path, {
     Object? payload,
+    bool structuredOutput = false,
   }) async {
     if (configuration.apiKey.trim().isEmpty) {
       throw const AiProviderException('Renseignez votre clé API avant de continuer.');
@@ -425,15 +461,16 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     );
     http.Response response;
     try {
-      final streamed = await _client.send(request).timeout(const Duration(seconds: 25));
+      final streamed = await _client.send(request).timeout(
+        configuration.responseTimeout ?? const Duration(seconds: 25));
+      exchange?.statusCode = streamed.statusCode;
       response = await http.Response.fromStream(streamed).timeout(
-        const Duration(seconds: 65),
+        configuration.responseTimeout ?? const Duration(seconds: 65),
       );
-      exchange?.statusCode = response.statusCode;
       exchange?.addRawResponse(response.bodyBytes);
     } on TimeoutException {
-      throw const AiProviderException(
-        'Aucune réponse du fournisseur sous 25 s. Vérifiez le réseau ou réessayez.',
+      throw AiProviderException(
+        'Aucune réponse du fournisseur sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s. Vérifiez le réseau ou réessayez.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {
@@ -445,6 +482,10 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     }
 
     if (response.statusCode != 200) {
+      if (structuredOutput && response.statusCode == 400 &&
+          _structuredOutputUnsupported(response.bodyBytes)) {
+        throw const _StructuredOutputUnsupported();
+      }
       throw _httpFailure(response.statusCode, response.bodyBytes);
     }
     if (response.bodyBytes.length > 2 * 1024 * 1024) {
@@ -477,10 +518,40 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
   }
 
   @override
-  Future<String> complete(
-    AiConfiguration configuration, {
+  bool supportsStructuredJson(AiConfiguration configuration) {
+    final model = configuration.model.trim();
+    return Uri.tryParse(configuration.baseUrl)?.host == 'api.openai.com' &&
+        (model == 'gpt-4o' || model == 'gpt-4o-mini' ||
+         model.startsWith('gpt-4.1'));
+  }
+
+  @override
+  Future<String> completeJson(AiConfiguration configuration, {
+    required List<AiMessage> messages,
+    required Map<String, Object?> schema,
+    required int maxTokens,
+  }) async {
+    if (!supportsStructuredJson(configuration)) {
+      return complete(configuration, messages: messages, maxTokens: maxTokens);
+    }
+    try {
+      return await _complete(configuration, messages: messages,
+          maxTokens: maxTokens, schema: schema);
+    } on _StructuredOutputUnsupported {
+      return complete(configuration, messages: messages, maxTokens: maxTokens);
+    }
+  }
+
+  @override
+  Future<String> complete(AiConfiguration configuration, {
     required List<AiMessage> messages,
     int maxTokens = 64,
+  }) => _complete(configuration, messages: messages, maxTokens: maxTokens);
+
+  Future<String> _complete(AiConfiguration configuration, {
+    required List<AiMessage> messages,
+    required int maxTokens,
+    Map<String, Object?>? schema,
   }) async {
     validatedAiModel(configuration.model);
     if (messages.isEmpty ||
@@ -492,10 +563,15 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     if (maxTokens < 1 || maxTokens > 32768) {
       throw const AiProviderException('Limite de tokens invalide.');
     }
-    final response = await _request(configuration, 'chat/completions', payload: {
+    final response = await _request(configuration, 'chat/completions',
+      structuredOutput: schema != null, payload: {
       'model': configuration.model.trim(),
       'stream': false,
       'max_tokens': maxTokens,
+      if (schema != null) 'response_format': {
+        'type': 'json_schema',
+        'json_schema': {'name': 'domolia_book', 'strict': true, 'schema': schema},
+      },
       'messages': [
         for (final message in messages)
           {'role': message.role, 'content': message.content},
@@ -567,12 +643,12 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     http.StreamedResponse response;
     try {
       response = await _client.send(request).timeout(
-        const Duration(seconds: 25),
+        configuration.responseTimeout ?? const Duration(seconds: 25),
       );
       exchange.statusCode = response.statusCode;
     } on TimeoutException {
-      throw const AiProviderException(
-        'Aucune réponse du fournisseur sous 25 s. Vérifiez le réseau ou réessayez.',
+      throw AiProviderException(
+        'Aucune réponse du fournisseur sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s. Vérifiez le réseau ou réessayez.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {
@@ -610,7 +686,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
           })
           .transform(utf8.decoder)
           .transform(const LineSplitter())
-          .timeout(const Duration(seconds: 75))) {
+          .timeout(configuration.responseTimeout ?? const Duration(seconds: 75))) {
         if (!line.startsWith('data:')) continue;
         final data = line.substring(5).trim();
         if (data == '[DONE]') {
@@ -688,8 +764,8 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     } on AiProviderException {
       rethrow;
     } on TimeoutException {
-      throw const AiProviderException(
-        'Le flux IA ne répond plus depuis 75 s.',
+      throw AiProviderException(
+        'Le flux IA ne répond plus depuis ${(configuration.responseTimeout ?? const Duration(seconds: 75)).inSeconds} s.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {

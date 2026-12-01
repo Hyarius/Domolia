@@ -279,8 +279,13 @@ class ChatGptResponsesProvider
 
     http.StreamedResponse response;
     try {
-      response = await _client.send(request).timeout(const Duration(seconds: 25));
+      response = await _client.send(request).timeout(
+        configuration.responseTimeout ?? const Duration(seconds: 25));
       exchange.statusCode = response.statusCode;
+    } on TimeoutException {
+      throw AiProviderException(
+        'ChatGPT ne répond pas sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s.',
+        kind: AiProviderErrorKind.timeout);
     } catch (_) {
       throw const AiProviderException('Connexion à ChatGPT impossible.');
     }
@@ -317,7 +322,7 @@ class ChatGptResponsesProvider
             return bytes;
           }).transform(utf8.decoder)
             .transform(const LineSplitter())
-            .timeout(const Duration(seconds: 90))) {
+            .timeout(configuration.responseTimeout ?? const Duration(seconds: 90))) {
         if (!line.startsWith('data:')) continue;
         final data = line.substring(5).trim();
         if (data.isEmpty || data == '[DONE]') continue;
