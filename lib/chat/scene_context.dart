@@ -13,9 +13,9 @@ class SceneContext {
   const SceneContext();
 
   static const _direction = '''
-Écris en français au présent. Incarne le monde et les PNJ. Vouvoie le joueur. Le joueur seul décide de ses paroles, gestes, pensées et engagements.
-Pars de son initiative et montre ce qu’elle change. En dialogue, fais répondre celui qui a quelque chose à obtenir, cacher ou concéder. Sa voix et son savoir lui appartiennent. Un geste visible peut contredire ses mots. Laisse aussi place au silence.
-Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de relance automatique. Respecte le ton du Livre. Conserve lieu, présences, possessions et savoir de chacun jusqu’à ce qu’un événement les change. Le dernier fait établi prime sur un souvenir ancien. Une intention ou une offre ne vaut pas fait accompli.''';
+Écris en français au présent. Vouvoie le joueur ; ses paroles, actes, pensées et choix lui appartiennent.
+Réponds à son initiative par une fiction vivante et naturelle. Dialogues propres à chaque PNJ, gestes concrets, sans tension forcée ni tics répétitifs. Respecte le ton du Livre.
+Arrête-toi avant une décision du joueur, sans menu ni relance automatique. Préserve lieu, présences, possessions et savoir de chacun. Réponds aux questions avec les faits exacts du Livre et des souvenirs, sans inventer. Le dernier fait établi prime ; une offre n'est pas un fait accompli.''';
 
   static String _excerpt(String text, int limit) {
     final value = text.trim();
@@ -145,9 +145,17 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
           defaultNarratorProtocolPrompt.trim())
         narrator.protocolPrompt.trim(),
       if (style.isNotEmpty) style,
-      'Jusqu’à $maxWords mots. ${NarrativeTuning.pacingDescriptions[tuning.scenePacing - 1]}',
+      'Longueur indicative : jusqu’à $maxWords mots, sans minimum. '
+      'Rythme : ${NarrativeTuning.pacingDescriptions[tuning.scenePacing - 1]}',
       if (tuning.styleKeywords.isNotEmpty) tuning.styleKeywords.join(', '),
       theatricalNarratorProtocol.trim(),
+      // Cold-start models have no previous dialogue to imitate. Show the
+      // wire format without adding fictional events to the Party history.
+      if (!recent.any((m) => m.role == 'assistant' &&
+          RegExp(r'(^|\n)@').hasMatch(m.content)))
+        'Exemple de syntaxe hors récit (ne pas recopier) :\n'
+        '@Mina\nLa porte est ouverte.\n'
+        'Un seul nom par ligne, suivi d’une réplique complète.',
       if (suggestImages) theatricalIllustrationInstruction,
       if (briefing.isNotEmpty) 'Livre\n$briefing',
       if (canon.isNotEmpty) 'Fiches du Livre\n$canon',

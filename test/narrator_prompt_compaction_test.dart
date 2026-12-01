@@ -7,6 +7,7 @@ import 'package:domolia/books/lore_startup_context.dart';
 import 'package:domolia/chat/chat_controller.dart';
 import 'package:domolia/chat/narrative_reference_tools.dart';
 import 'package:domolia/chat/narrator.dart';
+import 'package:domolia/chat/scene_context.dart';
 import 'package:domolia/chat/theatrical_narrator_protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -187,6 +188,27 @@ void main() {
     // Character budget is a regression guard, NOT a provider token count.
     expect(jsonEncode(tools.map((t) => t.toJson()).toList()).length,
         lessThan(5000));
+  });
+
+  test('Scene context distinguishes literary direction and transport syntax', () {
+    final prompt = const SceneContext().build(
+      timeline: const [],
+      narrator: const Narrator(
+        narrativePrompt: 'STYLE PERSONNALISÉ : sobre et dialogué.',
+      ),
+      lore: _lore,
+      briefing: '',
+      suggestImages: false,
+    ).first.content;
+    expect(prompt, contains('fiction vivante et naturelle'));
+    expect(prompt, contains('syntaxe technique uniquement'));
+    expect(prompt, contains('uniquement ses paroles'));
+    expect(prompt, contains('Une question adressée à un PNJ reçoit sa réponse en dialogue'));
+    expect(prompt, contains('faits exacts du Livre et des souvenirs'));
+    expect(prompt, contains('sans minimum'));
+    expect(prompt, contains('STYLE PERSONNALISÉ'));
+    expect(prompt, isNot(contains('quelque chose à obtenir')));
+    expect(prompt, isNot(contains('[IMAGE]')));
   });
 
   test('tool rounds keep one system message and stop after two cycles',

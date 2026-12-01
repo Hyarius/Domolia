@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'theme/domolia_theme.dart';
 import 'chat/chat_controller.dart';
+import 'chat/narrator_discussion.dart';
 import 'chat/chat_protocol.dart';
 import 'chat/group_chat_page.dart';
 import 'chat/conversation_settings_page.dart';
@@ -494,6 +495,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         void captureExchange(AiExchange exchange) {
           // A tool round is one billed LLM request, not one fee per tool.
           if ((exchange.stage == 'narrator_structured' ||
+              exchange.stage == 'narrator_discussion' ||
               (exchange.stage?.startsWith('narrator_tool_round_') ?? false)) &&
               creditedNarratorExchanges.add(
                   exchange.createdAtUtc.microsecondsSinceEpoch)) {
@@ -579,7 +581,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             });
           },
           onExchangeCaptured: captureExchange,
+          onPersistDiscussion: storage is NarratorDiscussionStore
+              ? (entry) {
+                  final pending = writes.then((_) =>
+                      (storage as NarratorDiscussionStore)
+                          .putNarratorDiscussion(session.id, entry));
+                  writes = pending.then((_) {}, onError: (Object error) {
+                    AppLogger.warning('Discussion hors-jeu non sauvegardée',
+                        component: 'books');
+                  });
+                  return pending;
+                }
+              : null,
         );
+        if (storage is NarratorDiscussionStore) {
+          final discussion = await (storage as NarratorDiscussionStore)
+              .loadNarratorDiscussion(session.id);
+          if (!mounted) return;
+          _chat.restoreNarratorDiscussion(discussion);
+        }
       }
       final rawGenerations = await _books.rawGenerations(session.id);
       if (!mounted) return;

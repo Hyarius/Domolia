@@ -633,6 +633,56 @@ void main() {
     expect(prompt, isNot(contains('carrelage')));
   });
 
+  test('Speaker resolves canonical character even with pronoun-only text', () {
+    const illustration = ChatIllustrationIntent(
+      id: 8, playerEventId: 7, description: 'Elle ouvre la porte.',
+    );
+    final selected = const VisualSceneSelector().select(
+      intent: illustration,
+      timeline: const [
+        ChatEntry(id: 5, speaker: ChatSpeaker.character,
+          name: 'Léa Monel', text: 'Bonjour.'),
+        ChatEntry(id: 7, speaker: ChatSpeaker.player,
+          name: 'Vous', text: 'Je lui fais signe.'),
+        illustration,
+      ],
+      lore: lore,
+      memory: const [
+        LiveMemoryFact(
+          id: 'visual:party:lea-monel:identity',
+          category: 'character', entityId: 'party:lea-monel',
+          label: 'Léa Monel', field: 'visual_identity',
+          text: 'Lunettes rondes', kind: 'stable',
+          certainty: 'confirmed', visibility: 'player', importance: 4,
+          sourceTurnId: 4, sourceSide: 'manual', sourceQuote: 'Validée',
+        ),
+      ],
+    );
+    expect(selected.characters.map((c) => c.id), ['lea-monel']);
+    expect(selected.partyCharacters, isEmpty);
+    expect(selected.visualIdentities['lea-monel'], ['Lunettes rondes']);
+    expect(selected.evidence, contains('Lunettes rondes'));
+    const direction = VisualDirection(
+      prompt: 'plan moyen ; porte ouverte ; lumière naturelle',
+      appearances: [
+        VisualCharacterAppearance(
+          id: 'lea-monel', identity: 'Cheveux violets', current: 'Manteau gris',
+        ),
+      ],
+    );
+    final prompt = validatedImagePrompt(selected, direction);
+    expect(prompt, contains('Cheveux roux'));
+    expect(prompt, contains('Lunettes rondes'));
+    expect(prompt, contains('Manteau gris'));
+    expect(prompt, isNot(contains('Cheveux violets')));
+  });
+
+  test('Image keyword formatting removes exact duplicates and extra separators', () {
+    expect(normalizeImageKeywords(
+        ' plan moyen ;; lunettes rondes, veste verte\nPLAN MOYEN. '),
+        'plan moyen; lunettes rondes; veste verte');
+  });
+
   test('Rewind removes source and changes hash of same ID', () {
     final selected=const VisualSceneSelector().select(
         intent:intent,timeline:scene(),lore:lore);

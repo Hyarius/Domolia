@@ -431,6 +431,7 @@ class _ConversationSettingsPageState extends State<ConversationSettingsPage> {
     try {
       final payload = exportConversation(
         widget.chat.timeline,
+        narratorDiscussion: widget.chat.narratorDiscussion,
         scope: selection.$1, count: selection.$2,
         bookTitle: widget.bookTitle, sessionTitle: widget.sessionTitle,
       );
@@ -587,6 +588,7 @@ class _ConversationSettingsPageState extends State<ConversationSettingsPage> {
         widget.chat.rawGenerations,
         diagnostics,
         latestExchange: widget.chat.lastExchange,
+        narratorDiscussion: widget.chat.narratorDiscussion,
         bookTitle: widget.bookTitle,
         sessionTitle: widget.sessionTitle,
       );

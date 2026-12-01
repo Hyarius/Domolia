@@ -52,6 +52,10 @@ class VisualScene {
     ...places.map((e) => 'Lieu canonique ' + e.id + ' (' + e.name + ') : ' +
         VisualSceneSelector._short(e.description) + ' ; éléments : ' +
         VisualSceneSelector._short(e.features)),
+    for (final entry in visualIdentities.entries)
+      if (entry.value.isNotEmpty)
+        'Identité visuelle stable confirmée (' + entry.key + ') : ' +
+            entry.value.map(VisualSceneSelector._short).join(' ; '),
     ...memoryFacts.map((e) => 'Mémoire visuelle confirmée : ' + e),
     ...restrictions.map((e) => 'Élément non établi / incertain : ' + e),
   ].join('\n');
@@ -109,9 +113,18 @@ class VisualSceneSelector {
     // Earlier dialogue is context, not evidence that a character is still
     // physically present. Prefer the selected instant and recent turns.
     final relevantText = visible;
+    // A named speaker supplies an identity hint even when all dialogue and
+    // descriptions refer to that character only by pronouns.
+    final recentSpeakerNames = messages
+        .where((e) => e.speaker == ChatSpeaker.character)
+        .map((e) => e.name.trim().toLowerCase()).toSet();
+    bool matchesSpeaker(LoreCharacter character) =>
+        [character.name, ...character.aliases].any((name) =>
+            recentSpeakerNames.contains(name.trim().toLowerCase()));
     final characters = <LoreCharacter>[
       for (final c in lore.characters)
-        if (_mentioned(relevantText, [c.name, ...c.aliases])) c,
+        if (_mentioned(relevantText, [c.name, ...c.aliases]) ||
+            matchesSpeaker(c)) c,
     ].take(5).toList();
     // Recover a single previously introduced character for a pronoun-only
     // instant, without promoting every historical mention into the cast.
@@ -134,7 +147,8 @@ class VisualSceneSelector {
       if (name.isEmpty || name.length > 90) continue;
       final id = 'party:' + _slug(name);
       if (id == 'party:') continue;
-      if (characters.any((c) => _mentioned(name, [c.name, ...c.aliases]))) {
+      if (lore.characters.any((c) => [c.name, ...c.aliases].any(
+          (alias) => alias.trim().toLowerCase() == name.toLowerCase()))) {
         continue;
       }
       partyCharacters.putIfAbsent(id, () => name);
@@ -162,6 +176,11 @@ class VisualSceneSelector {
           !_mentioned(relevantText, [fact.label])) {
         continue;
       }
+      if (characters.any((c) => c.id == fact.loreId ||
+          [c.name, ...c.aliases].any((name) =>
+              name.trim().toLowerCase() == fact.label.trim().toLowerCase()))) {
+        continue;
+      }
       partyCharacters.putIfAbsent(fact.entityId, () => fact.label);
     }
     final places = <LorePlace>[
@@ -177,19 +196,34 @@ class VisualSceneSelector {
           (p) => _mentioned(sceneNames, [p.name, ...p.aliases])).toList();
       if (earlierPlaces.length == 1) places.add(earlierPlaces.single);
     }
+    String? canonicalActorId(LiveMemoryFact fact) {
+      if (fact.category != 'character') return null;
+      final direct = characters.where((c) =>
+          c.id == fact.entityId || c.id == fact.loreId).toList();
+      if (direct.length == 1) return direct.single.id;
+      // Resolve an old Party label only when the canonical match is unique.
+      if (fact.entityId.startsWith('party:')) {
+        final named = characters.where((c) => [c.name, ...c.aliases].any(
+            (name) => name.trim().toLowerCase() ==
+                fact.label.trim().toLowerCase())).toList();
+        if (named.length == 1) return named.single.id;
+      }
+      return partyCharacters.containsKey(fact.entityId) ? fact.entityId : null;
+    }
     final eligibleMemory = knownMemory.where((m) =>
         m.certainty == 'confirmed' && m.visibility == 'player' &&
         !_uncertain(m.text) &&
         (_mentioned(relevantText, [m.label]) ||
          (m.category == 'character' &&
-             (partyCharacters.containsKey(m.entityId) ||
-              characters.any((c) => c.id == m.entityId))) ||
+             canonicalActorId(m) != null) ||
          (m.category == 'place' &&
              places.any((p) => p.id == m.entityId)))).toList()
       ..sort((a, b) {
         // Prefer recent clothing/pose/appearance, then other confirmed facts.
-        final aVisual = a.field.startsWith('visual_') ? 1 : 0;
-        final bVisual = b.field.startsWith('visual_') ? 1 : 0;
+        final aVisual = a.field == 'visual_identity' ? 2 :
+            a.field.startsWith('visual_') ? 1 : 0;
+        final bVisual = b.field == 'visual_identity' ? 2 :
+            b.field.startsWith('visual_') ? 1 : 0;
         if (aVisual != bVisual) return bVisual.compareTo(aVisual);
         return b.sourceTurnId.compareTo(a.sourceTurnId);
       });
@@ -217,7 +251,8 @@ class VisualSceneSelector {
       visualIdentities: Map.unmodifiable({
         for (final actorId in [...characters.map((c) => c.id), ...partyCharacters.keys])
           actorId: List<String>.unmodifiable(eligibleMemory
-              .where((m) => m.entityId == actorId && m.field == 'visual_identity')
+              .where((m) => canonicalActorId(m) == actorId &&
+                  m.field == 'visual_identity')
               .map((m) => m.text)),
       }),
       worldContext: [
@@ -432,12 +467,18 @@ class VisualDirector {
 RÔLE
 Tu es le metteur en scène d'UNE image fixe, pas un narrateur.
 Écris un prompt visuel COURT, directement lisible par un modèle d'image.
+Le champ prompt est une liste sur une seule ligne : un mot-clé ou groupe
+nominal par élément, séparateur unique « ; ». Pas de phrase narrative.
+Exemple : plan moyen ; veste verte ; cheveux courts ; lumière latérale ;
+encrage noir ; trames de gris.
 
 SOURCE DE VÉRITÉ
 L'INSTANT À ILLUSTRER est prioritaire. La chronologie ne sert qu'à
 reconstituer le lieu, les personnes et la continuité avant cet instant.
-Le Lore fixe les identités et les faits. Une proposition ou un souvenir
-incertain n'est pas un fait. N'illustre jamais plusieurs instants à la fois.
+Le Lore fixe les identités et les faits ; les identités visuelles confirmées
+complètent le Lore. Ne remplace jamais un trait établi par une invention.
+Une proposition ou un souvenir incertain n'est pas un fait.
+N'illustre jamais plusieurs instants à la fois.
 En cas de contradiction sur la pose, suis l'instant demandé plutôt qu'une
 ancienne mémoire visual_current. Une pose ancienne n'est pas permanente.
 
@@ -454,7 +495,8 @@ PERSONNAGES ET DÉCOR
 Pour chaque personne visible, garde les traits établis utiles au cadrage :
 âge apparent, visage, cheveux, silhouette et tenue.
 Les caractéristiques physiques nécessaires mais inconnues peuvent être
-proposées sobrement ; omets-les des apparences mémorisées.
+proposées sobrement, uniquement pour une identité encore non documentée.
+Une identité connue reste la même quels que soient le cadrage et le style.
 Quelques repères suffisent pour situer la scène. Pour un seuil,
 une porte et son encadrement suffisent. Un palier d’immeuble ne doit pas devenir un porche extérieur.
 Respecte le décor connu ; si le lieu est inconnu, un fond blanc peut convenir
@@ -468,11 +510,13 @@ Fais passer le ton du passage par l’expression et le cadrage, sans modifier
 l’action, les vêtements ou le décor établis pour produire un effet.
 Écris uniquement des mots-clés ou groupes nominaux séparés par des
 points-virgules. Garde ensemble les traits, la tenue et la pose de chaque
-personne. Exemple de format : plan rapproché ; femme aux cheveux noirs courts,
-lunettes rondes, veste verte ; main droite sur la poignée ; palier intérieur ;
-lumière du matin ; aquarelle.
+personne. Exemple : plan rapproché ; cheveux noirs courts ; lunettes rondes ;
+veste verte ; main droite sur la poignée ; palier intérieur ; aquarelle.
+Pas de répétition, pas de synonymes décoratifs, pas de virgule comme séparateur.
+Un style monochrome reste monochrome ; une couleur canonique ne doit pas
+introduire de couleur dans le rendu demandé.
 Décris chaque personne visible avec son apparence canonique et les traits
-confirmés en mémoire. Complète sobrement les traits stables qui manquent.
+confirmés en mémoire. Ne confonds pas identité stable, tenue et pose.
 N’utilise aucun nom propre ni identifiant dans le prompt positif.
 Réserve les exclusions à negativePrompt. Garde le prompt positif entièrement
 visuel, sans pensées, sons, dialogue, typographie ni indications techniques.
@@ -484,8 +528,8 @@ Réponds UNIQUEMENT en JSON :
  "appearances":[{"id":"ID autorisé","identity":"physique stable",
                  "current":"tenue et pose"}]}
 Renseigne "appearances" pour chaque personne visible identifiée par un ID.
-Dans "identity", liste uniquement les nouveaux traits stables manquants,
-séparés par des points-virgules. Laisse ce champ vide si l'identité est connue.
+Dans "identity", propose des traits stables uniquement si aucune identité
+visuelle n'est encore connue. Sinon laisse ce champ vide.
 Dans "current", indique les vêtements et accessoires visibles de cet instant,
 sans pose. Les deux champs sont indépendants, 800 caractères maximum chacun.
 N'utilise que les IDs autorisés et seulement pour les acteurs visibles.
@@ -508,11 +552,14 @@ Pas de titre, pas de longues listes, pas d'instructions techniques.
 
 /// Format the positive prompt as visual groups, keeping provider exclusions
 /// in their separate field.
-String normalizeImageKeywords(String text) => text
-    .split(RegExp(r';|[\r\n]+|[.!?](?=\s|$)'))
-    .map((part) => part.trim())
-    .where((part) => part.isNotEmpty)
-    .join('; ');
+String normalizeImageKeywords(String text) {
+  final seen = <String>{};
+  return text
+      .split(RegExp(r';|[\r\n]+|[.!?](?=\s|$)|,(?=\s)'))
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty && seen.add(part.toLowerCase()))
+      .join('; ');
+}
 
 String validatedImagePrompt(VisualScene scene, VisualDirection direction,
     {String style = 'illustration cinématographique',
@@ -530,7 +577,7 @@ String validatedImagePrompt(VisualScene scene, VisualDirection direction,
   void add(String text) {
     for (final group in normalizeImageKeywords(text).split('; ')) {
       if (group.isEmpty ||
-          parts.any((part) => part.toLowerCase().contains(group.toLowerCase()))) {
+          parts.any((part) => part.toLowerCase() == group.toLowerCase())) {
         continue;
       }
       parts.add(group);
@@ -545,7 +592,10 @@ String validatedImagePrompt(VisualScene scene, VisualDirection direction,
     for (final identity in scene.visualIdentities[appearance.id] ?? const <String>[]) {
       add(identity);
     }
-    add(appearance.identity);
+    final knownIdentity = scene.visualIdentities[appearance.id] ?? const <String>[];
+    final knownCanon = scene.characters.any((c) =>
+        c.id == appearance.id && c.appearance.trim().isNotEmpty);
+    if (!knownCanon && knownIdentity.isEmpty) add(appearance.identity);
     add(appearance.current);
   }
   add(style);
