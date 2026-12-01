@@ -144,11 +144,18 @@ void main() {
       requests++;
       final answer = requests == 1 ? 'bad-json' : response();
       final split = answer.length ~/ 2;
-      String event(String value) => 'data: PLACEHOLDER\n\n';
+      String event(String value) => 'data: ${jsonEncode({
+        'choices': [
+          {'delta': {'content': value}},
+        ],
+      })}\n\n';
       final wire = [
         event(answer.substring(0, split)),
         event(answer.substring(split)),
-        'data: USAGE\n\n',
+        'data: ${jsonEncode({
+          'choices': [],
+          'usage': {'prompt_tokens': 21, 'completion_tokens': 42},
+        })}\n\n',
         'data: [DONE]\n\n',
       ].join();
       return http.Response.bytes(utf8.encode(wire), 200,
