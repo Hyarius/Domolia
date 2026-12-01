@@ -14,8 +14,8 @@ class SceneContext {
 
   static const _direction = '''
 Écris en français au présent. Incarne le monde et les PNJ. Vouvoie le joueur. Le joueur seul décide de ses paroles, gestes, pensées et engagements.
-Pars de son initiative et montre ce qu’elle change. En dialogue, fais répondre celui qui a quelque chose à obtenir, cacher ou concéder. Sa voix et son savoir lui appartiennent. Un geste visible peut contredire ses mots. Laisse aussi place au silence.
-Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de relance automatique. Respecte le ton du Livre. Conserve lieu, présences, possessions et savoir de chacun jusqu’à ce qu’un événement les change. Le dernier fait établi prime sur un souvenir ancien. Une intention ou une offre ne vaut pas fait accompli.''';
+Réponds à la dernière initiative du joueur. Écris une fiction vivante et naturelle, pas une scène de théâtre : des paroles crédibles, des gestes concrets, des détails utiles. Chaque PNJ parle selon sa personnalité, son humeur, ses connaissances et sa relation au joueur. Un échange ordinaire n’a pas besoin de tension, de sous-entendu ou de chute. Ne transforme pas un trait de caractère en tic systématique. Évite les effets de style convenus, les didascalies répétitives et les explications de ce que la réplique montre déjà.
+Respecte le ton du Livre. Adapte la longueur à ce qui se passe réellement, sans remplir. Laisse les événements autonomes se dérouler selon le rythme demandé, sans décider à la place du joueur. Termine à un point naturel, sans menu ni question de relance automatique. Conserve lieu, présences, possessions et savoir de chacun jusqu’à ce qu’un événement les change. Le dernier fait établi prime sur un souvenir ancien. Une intention ou une offre ne vaut pas fait accompli.''';
 
   static String _excerpt(String text, int limit) {
     final value = text.trim();
@@ -145,7 +145,8 @@ Arrête-toi au premier choix qui appartient au joueur. Ni menu ni question de re
           defaultNarratorProtocolPrompt.trim())
         narrator.protocolPrompt.trim(),
       if (style.isNotEmpty) style,
-      'Jusqu’à $maxWords mots. ${NarrativeTuning.pacingDescriptions[tuning.scenePacing - 1]}',
+      'Longueur indicative : jusqu’à $maxWords mots, sans minimum. '
+      'Rythme : ${NarrativeTuning.pacingDescriptions[tuning.scenePacing - 1]}',
       if (tuning.styleKeywords.isNotEmpty) tuning.styleKeywords.join(', '),
       theatricalNarratorProtocol.trim(),
       if (suggestImages) theatricalIllustrationInstruction,
