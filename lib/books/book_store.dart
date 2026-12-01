@@ -1,4 +1,5 @@
 import '../chat/raw_generation.dart';
+import '../chat/narrator_discussion.dart';
 import '../illustration/illustration_records.dart';
 import '../illustration/visual_pipeline.dart';
 import 'book_lore.dart';
@@ -55,13 +56,47 @@ abstract interface class LiveMemoryStore {
   Future<Set<int>> analyzedMemoryTurns(String sessionId);
 }
 
-class SqliteBookStore implements BookStore, NarrativeSnapshotStore, LiveMemoryStore, AiUsageStore, IllustrationRecordStore {
+class SqliteBookStore implements BookStore, NarrativeSnapshotStore, LiveMemoryStore, AiUsageStore, IllustrationRecordStore, NarratorDiscussionStore {
   SqliteBookStore({DatabaseFactory? factory, this.databasePath})
       : _factoryOverride = factory;
 
   final DatabaseFactory? _factoryOverride;
   final String? databasePath;
   Database? _db;
+
+  static Future<void> _createNarratorDiscussion(Database db) async {
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS narrator_discussion ('
+      'session_id TEXT NOT NULL, id TEXT NOT NULL, '
+      'created_at INTEGER NOT NULL, payload_json TEXT NOT NULL, '
+      'PRIMARY KEY(session_id, id), '
+      'FOREIGN KEY(session_id) REFERENCES sessions(id) ON DELETE CASCADE)',
+    );
+  }
+
+  @override
+  Future<List<NarratorDiscussionEntry>> loadNarratorDiscussion(
+      String sessionId) async {
+    final rows = await (await database).query('narrator_discussion',
+      where: 'session_id = ?', whereArgs: [sessionId],
+      orderBy: 'created_at ASC, id ASC');
+    return [
+      for (final row in rows)
+        NarratorDiscussionEntry.fromJson(
+          jsonDecode(row['payload_json'] as String) as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<void> putNarratorDiscussion(
+      String sessionId, NarratorDiscussionEntry entry) async {
+    await (await database).insert('narrator_discussion', {
+      'session_id': sessionId,
+      'id': entry.id,
+      'created_at': entry.createdAtUtc.microsecondsSinceEpoch,
+      'payload_json': jsonEncode(entry.toJson()),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   static Future<void> _createDiagnostics(Database db) async {
     await db.execute(
@@ -465,7 +500,7 @@ class SqliteBookStore implements BookStore, NarrativeSnapshotStore, LiveMemorySt
     return _db ??= await (_factoryOverride ?? databaseFactory).openDatabase(
       location,
       options: OpenDatabaseOptions(
-      version: 15,
+      version: 16,
       onConfigure: (db) async =>
           db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
@@ -498,8 +533,10 @@ class SqliteBookStore implements BookStore, NarrativeSnapshotStore, LiveMemorySt
         await _createMemoryTables(db);
         await _createUsage(db);
         await _createIllustrations(db);
+        await _createNarratorDiscussion(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 16) await _createNarratorDiscussion(db);
         if (oldVersion < 13) await _createIllustrations(db);
         if (oldVersion >= 13 && oldVersion < 14) {
           await db.execute('ALTER TABLE illustration_generations '
