@@ -759,15 +759,15 @@ class _GroupChatPageState extends State<GroupChatPage> {
                       ),
                     ),
                     const SizedBox(width: 9),
+                    IconButton(
+                      key: const ValueKey('chatNarratorDiscussion'),
+                      tooltip: 'Discuter avec le narrateur hors-jeu',
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      onPressed: _openNarratorDiscussion,
+                    ),
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          key: const ValueKey('chatNarratorDiscussion'),
-                          tooltip: 'Discuter avec le narrateur hors-jeu',
-                          icon: const Icon(Icons.chat_bubble_outline),
-                          onPressed: _openNarratorDiscussion,
-                        ),
                         if (widget.illustrations != null)
                           IconButton(
                             key: const ValueKey('chatIllustrateLastScene'),
