@@ -157,6 +157,24 @@ const _profile = AiProfile(
   nsfwCompatibility: AiNsfwCompatibility.unsupported,
 );
 
+// scrollUntilVisible may find a lazily built child before the viewport has
+// finished moving. Settle the scroll and explicitly verify the hit target.
+Future<void> _applyGeneratedBook(WidgetTester tester) async {
+  final apply = find.byKey(const ValueKey('bookGenerationApply'));
+  final scrollable = find.descendant(
+    of: find.byKey(const ValueKey('bookGenerationScroll')),
+    matching: find.byType(Scrollable),
+  ).first;
+  await tester.scrollUntilVisible(apply, 350, scrollable: scrollable);
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(apply);
+  await tester.pumpAndSettle();
+  expect(apply.hitTestable(), findsOneWidget);
+  expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
+  await tester.tap(apply, warnIfMissed: true);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openConversationTraceTab(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('conversationSettingsLogsTab')));
   await tester.pumpAndSettle();
@@ -428,15 +446,7 @@ void main() {
     expect(library.books, isEmpty);
     expect(provider.calls, 2);
     expect(find.text('Proposition 2'), findsOneWidget);
-    expect(provider.calls, 2);
-    final apply = find.byKey(const ValueKey('bookGenerationApply'));
-    await tester.scrollUntilVisible(apply, 350,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('bookGenerationScroll')),
-        matching: find.byType(Scrollable)).first,
-    );
-    await tester.tap(apply);
-    await tester.pumpAndSettle();
+    await _applyGeneratedBook(tester);
     expect(library.books.single.title, 'Proposition 2');
     expect(opened?.id, library.books.single.id);
     expect(provider.calls, 2);
@@ -496,14 +506,10 @@ void main() {
     expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
     await tester.tap(run);
     await tester.pumpAndSettle();
-    final apply = find.byKey(const ValueKey('bookGenerationApply'));
-    await tester.scrollUntilVisible(apply, 350,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('bookGenerationScroll')),
-        matching: find.byType(Scrollable)).first,
-    );
-    await tester.tap(apply);
-    await tester.pumpAndSettle();
+    expect(provider.calls, 2);
+    expect(find.text('Proposition 2'), findsOneWidget);
+    expect(library.byId(book.id)?.title, 'Original');
+    await _applyGeneratedBook(tester);
     expect(library.byId(book.id)?.title, 'Proposition 2');
     expect(library.books, hasLength(1));
     expect((await store.findSession(party.id))?.title, party.title);
