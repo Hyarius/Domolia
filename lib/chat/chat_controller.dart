@@ -265,24 +265,26 @@ class NarrativeChatController extends ChangeNotifier {
     } finally {
       final captured = exchange;
       if (captured != null) {
-        captured.complete(error: result.error);
+        captured.complete(
+          error: result.error,
+          promptTokens: captured.promptTokens,
+          completionTokens: captured.completionTokens,
+        );
         try {
           onExchangeCaptured?.call(captured);
         } catch (_) {
           // A diagnostic failure cannot erase the discussion.
         }
       }
-      if (!_closed) {
-        _discussion[_discussion.length - 1] = result;
-        discussionError = result.error;
-        try {
-          await onPersistDiscussion?.call(result);
-        } catch (_) {
-          discussionError = 'Impossible de sauvegarder la discussion.';
-        }
-        discussionBusy = false;
-        _notify();
+      _discussion[_discussion.length - 1] = result;
+      discussionError = result.error;
+      try {
+        await onPersistDiscussion?.call(result);
+      } catch (_) {
+        discussionError = 'Impossible de sauvegarder la discussion.';
       }
+      discussionBusy = false;
+      _notify();
     }
   }
 
