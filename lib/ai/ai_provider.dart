@@ -16,6 +16,7 @@ class AiConfiguration {
     required this.model,
     required this.apiKey,
     this.reasoningEffort,
+    this.responseTimeout,
   });
 
   final String baseUrl;
@@ -23,9 +24,17 @@ class AiConfiguration {
   final String apiKey;
   /// Optional Responses API knob; ignored by generic Chat Completions.
   final String? reasoningEffort;
+  /// Optional task-specific header/body or stream-idle deadline.
+  final Duration? responseTimeout;
 
   AiConfiguration withReasoning(String? effort) => AiConfiguration(
     baseUrl: baseUrl, model: model, apiKey: apiKey, reasoningEffort: effort,
+    responseTimeout: responseTimeout,
+  );
+
+  AiConfiguration withResponseTimeout(Duration timeout) => AiConfiguration(
+    baseUrl: baseUrl, model: model, apiKey: apiKey,
+    reasoningEffort: reasoningEffort, responseTimeout: timeout,
   );
 }
 
@@ -452,15 +461,16 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     );
     http.Response response;
     try {
-      final streamed = await _client.send(request).timeout(const Duration(seconds: 25));
+      final streamed = await _client.send(request).timeout(
+        configuration.responseTimeout ?? const Duration(seconds: 25));
+      exchange?.statusCode = streamed.statusCode;
       response = await http.Response.fromStream(streamed).timeout(
-        const Duration(seconds: 65),
+        configuration.responseTimeout ?? const Duration(seconds: 65),
       );
-      exchange?.statusCode = response.statusCode;
       exchange?.addRawResponse(response.bodyBytes);
     } on TimeoutException {
-      throw const AiProviderException(
-        'Aucune réponse du fournisseur sous 25 s. Vérifiez le réseau ou réessayez.',
+      throw AiProviderException(
+        'Aucune réponse du fournisseur sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s. Vérifiez le réseau ou réessayez.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {
@@ -633,12 +643,12 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     http.StreamedResponse response;
     try {
       response = await _client.send(request).timeout(
-        const Duration(seconds: 25),
+        configuration.responseTimeout ?? const Duration(seconds: 25),
       );
       exchange.statusCode = response.statusCode;
     } on TimeoutException {
-      throw const AiProviderException(
-        'Aucune réponse du fournisseur sous 25 s. Vérifiez le réseau ou réessayez.',
+      throw AiProviderException(
+        'Aucune réponse du fournisseur sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s. Vérifiez le réseau ou réessayez.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {
@@ -676,7 +686,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
           })
           .transform(utf8.decoder)
           .transform(const LineSplitter())
-          .timeout(const Duration(seconds: 75))) {
+          .timeout(configuration.responseTimeout ?? const Duration(seconds: 75))) {
         if (!line.startsWith('data:')) continue;
         final data = line.substring(5).trim();
         if (data == '[DONE]') {
@@ -754,8 +764,8 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     } on AiProviderException {
       rethrow;
     } on TimeoutException {
-      throw const AiProviderException(
-        'Le flux IA ne répond plus depuis 75 s.',
+      throw AiProviderException(
+        'Le flux IA ne répond plus depuis ${(configuration.responseTimeout ?? const Duration(seconds: 75)).inSeconds} s.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../ai/ai_provider.dart';
+import '../ai/ai_diagnostics.dart';
 import '../ai/ai_task_generation.dart';
 import 'book_definition.dart';
 import 'book_generation_prompt.dart';
@@ -15,6 +16,7 @@ class BookGenerator {
   const BookGenerator(this.provider);
   final AiChatProvider provider;
   static const maxRepairs = 2;
+  static const responseTimeout = Duration(minutes: 5);
 
   Future<BookDefinition> generate({
     required String instructions,
@@ -22,6 +24,8 @@ class BookGenerator {
     required AiTaskGenerationSettings settings,
     BookDefinition? source,
     bool Function()? cancelled,
+    void Function(AiExchange)? onExchange,
+    void Function(int attempt)? onAttempt,
   }) async {
     if (instructions.trim().isEmpty) {
       throw const FormatException('Décrivez les modifications souhaitées.');
@@ -31,23 +35,69 @@ class BookGenerator {
     final id = source?.id ?? BookDefinition.freshId();
     final messages = BookGenerationPrompt.build(instructions.trim(), source, id);
     final config = configuration.withReasoning(settings.effectiveEffort(
-        AiNarrativeTask.bookCreator, configuration.model));
+        AiNarrativeTask.bookCreator, configuration.model))
+        .withResponseTimeout(responseTimeout);
     void checkCancelled() {
       if (cancelled?.call() == true) throw const BookGenerationCancelled();
     }
 
     for (var attempt = 0; attempt <= maxRepairs; attempt++) {
       checkCancelled();
+      onAttempt?.call(attempt + 1);
       final transport = provider is AiStructuredJsonProvider
           ? provider as AiStructuredJsonProvider : null;
+      final streaming = provider is AiStreamingChatProvider
+          ? provider as AiStreamingChatProvider : null;
+      AiExchange? exchange;
+      int? promptTokens;
+      int? completionTokens;
+      void finish({String? error, bool wasCancelled = false}) {
+        final current = exchange;
+        if (current != null && current.completedAtUtc == null) {
+          current.complete(promptTokens: promptTokens,
+            completionTokens: completionTokens, error: error,
+            cancelled: wasCancelled);
+        }
+      }
       final String response;
-      if (transport != null && transport.supportsStructuredJson(config)) {
-        response = await transport.completeJson(config,
-          messages: messages, schema: BookGenerationPrompt.schema,
-          maxTokens: settings.maxOutputTokens);
-      } else {
-        response = await provider.complete(config, messages: messages,
-          maxTokens: settings.maxOutputTokens);
+      try {
+        response = await AiExchangeRecorder().captureDuring(() async {
+          if (transport != null && transport.supportsStructuredJson(config)) {
+            return transport.completeJson(config, messages: messages,
+              schema: BookGenerationPrompt.schema,
+              maxTokens: settings.maxOutputTokens);
+          }
+          if (streaming != null) {
+            final output = StringBuffer();
+            await for (final chunk in streaming.streamChat(config,
+                messages: messages, maxTokens: settings.maxOutputTokens)) {
+              checkCancelled();
+              output.write(chunk.text);
+              promptTokens = chunk.promptTokens ?? promptTokens;
+              completionTokens = chunk.completionTokens ?? completionTokens;
+            }
+            return output.toString();
+          }
+          return provider.complete(config, messages: messages,
+            maxTokens: settings.maxOutputTokens);
+        }, (value) {
+          // A structured-output fallback is another actual HTTP exchange.
+          finish(error: 'Requête remplacée par une tentative de secours.');
+          exchange = value;
+          value.stage = attempt == 0 ? 'book_creator' : 'book_creator_repair_$attempt';
+          onExchange?.call(value);
+        });
+        checkCancelled();
+        finish();
+      } on BookGenerationCancelled {
+        finish(wasCancelled: true);
+        rethrow;
+      } on AiProviderException catch (failure) {
+        finish(error: failure.userMessage, wasCancelled: cancelled?.call() == true);
+        rethrow;
+      } catch (_) {
+        finish(error: 'Échange IA interrompu.', wasCancelled: cancelled?.call() == true);
+        rethrow;
       }
       checkCancelled();
       try {

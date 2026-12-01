@@ -157,6 +157,53 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
     ]),
   );
 
+  Future<void> _viewExchanges() => showModalBottomSheet<void>(
+    context: context, isScrollControlled: true, showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: FractionallySizedBox(heightFactor: 0.88,
+        child: AnimatedBuilder(animation: _controller, builder: (context, _) {
+          final exchanges = _controller.exchanges;
+          return Column(children: [
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(children: [
+                const Expanded(child: Text('Appels IA du Livre',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                IconButton(tooltip: 'Fermer',
+                  onPressed: () => Navigator.pop(sheetContext),
+                  icon: const Icon(Icons.close)),
+              ])),
+            const Padding(padding: EdgeInsets.all(12),
+              child: Text('Requêtes et réponses réelles, clés API masquées. '
+                'Le Lore et ses secrets peuvent être visibles. '
+                'Ces traces restent dans cet écran.')),
+            if (_controller.busy) const LinearProgressIndicator(),
+            if (_controller.error != null)
+              Padding(padding: const EdgeInsets.all(12),
+                child: Text(_controller.error!)),
+            Expanded(child: exchanges.isEmpty
+              ? const Center(child: Text('Aucun échange HTTP capturé.'))
+              : ListView.builder(itemCount: exchanges.length,
+                  itemBuilder: (context, index) {
+                    final exchange = exchanges[index];
+                    final status = exchange.cancelled ? 'Annulé'
+                        : exchange.completedAtUtc == null ? 'En cours'
+                        : exchange.error != null || (exchange.statusCode ?? 0) >= 400
+                            ? 'Échec' : 'Terminé';
+                    return ExpansionTile(
+                      key: ValueKey('bookGenerationExchange-$index'),
+                      title: Text('Appel ${index + 1} · ${exchange.stage}'),
+                      subtitle: Text('${exchange.provider} · $status · '
+                          'HTTP ${exchange.statusCode ?? "—"} · '
+                          '${exchange.totalResponseBytes} octets'),
+                      childrenPadding: const EdgeInsets.all(16),
+                      children: [SelectableText(exchange.exportJson(),
+                        key: ValueKey('bookGenerationExchangeBody-$index'))],
+                    );
+                  })),
+          ]);
+        }))),
+  );
+
   @override
   Widget build(BuildContext context) {
     final busy = _controller.busy || _applying;
@@ -170,7 +217,10 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
       canPop: !_applying,
       child: Scaffold(
         appBar: AppBar(title: Text(widget.source == null
-            ? 'Créer un Livre avec l’IA' : 'Modifier le Livre avec l’IA')),
+            ? 'Créer un Livre avec l’IA' : 'Modifier le Livre avec l’IA'),
+          actions: [IconButton(key: const ValueKey('bookGenerationTrace'),
+            tooltip: 'Voir les échanges IA', onPressed: _viewExchanges,
+            icon: const Icon(Icons.receipt_long))]),
         body: SafeArea(child: ListView(
           key: const ValueKey('bookGenerationScroll'),
           padding: const EdgeInsets.all(16),
@@ -217,6 +267,11 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
               ),
               if (_controller.busy) ...[
                 const LinearProgressIndicator(),
+                Text('Tentative ${_controller.attempt == 0 ? 1 : _controller.attempt}/3 · '
+                    '${DateTime.now().difference(_controller.startedAt!).inSeconds} s · '
+                    '${_controller.exchanges.fold<int>(0, (total, e) => total + e.totalResponseBytes)} octets reçus'),
+                TextButton(onPressed: _viewExchanges,
+                  child: const Text('Voir les échanges IA')),
                 TextButton(onPressed: _controller.cancel,
                   child: const Text('Annuler la génération')),
               ],
