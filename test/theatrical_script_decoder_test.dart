@@ -203,6 +203,15 @@ void main() {
     }
   });
 
+  test('repeated speaker headers without dialogue are not valid prose', () {
+    expect(() => parse('@Liv @Liv @Liv'), throwsFormatException);
+    expect(parse('@Liv\n@Liv\n@Liv'), isEmpty);
+    final reply = parse('@Liv\nHuit francs.').single as ChatLine;
+    expect(reply.speaker, ChatSpeaker.character);
+    expect(reply.name, 'Liv');
+    expect(reply.text, 'Huit francs.');
+  });
+
   test('unknown or unfinished tags are rejected', () {
     expect(() => parse('[PERSONNAGE:Tomas'), throwsFormatException);
     expect(() => parse('[INCONNU]\nTexte.'), throwsFormatException);
