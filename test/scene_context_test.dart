@@ -51,6 +51,8 @@ void main() {
       final prompt = provider.prompts.single;
       expect(prompt.last.content, 'Je demande son prix à Liv.');
       expect(prompt.first.content, contains('Humour discret'));
+      expect(prompt.first.content, contains('@Mina\nLa porte est ouverte.'));
+      expect(prompt.skip(1).map((m) => m.content).join('\n'), isNot(contains('@Mina')));
       expect(prompt.first.content, contains('adulte'));
       expect(prompt.first.content, contains('Récupérer la presse familiale'));
       expect(prompt.first.content, isNot(contains('Le syndic')));
@@ -61,6 +63,8 @@ void main() {
         ChatSpeaker.character,
       ]);
       expect(chat.messages.last.name, 'Liv');
+      await chat.send('Et ensuite ?');
+      expect(provider.prompts.last.first.content, isNot(contains('Exemple de syntaxe hors récit')));
     },
   );
 
@@ -78,6 +82,7 @@ void main() {
       expect(prompt.where((m) => m.content == action), hasLength(1));
       final history = prompt.skip(1).map((m) => m.content).join('\n');
       expect(prompt.first.content, contains('La consigne porte le numéro 517.'));
+      expect(prompt.first.content, isNot(contains('Exemple de syntaxe hors récit')));
       expect(history, contains('feuillet 79'));
       expect(history, isNot(contains('feuillet 42')));
       expect(history.length, lessThan(3000));
