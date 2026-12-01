@@ -15,7 +15,7 @@ class SceneContext {
   static const _direction = '''
 Écris en français au présent. Vouvoie le joueur ; ses paroles, actes, pensées et choix lui appartiennent.
 Réponds à son initiative par une fiction vivante et naturelle. Dialogues propres à chaque PNJ, gestes concrets, sans tension forcée ni tics répétitifs. Respecte le ton du Livre.
-Arrête-toi avant une décision du joueur, sans menu ni relance automatique. Préserve lieu, présences, possessions et savoir de chacun. Le dernier fait établi prime ; une offre n'est pas un fait accompli.''';
+Arrête-toi avant une décision du joueur, sans menu ni relance automatique. Préserve lieu, présences, possessions et savoir de chacun. Réponds aux questions avec les faits exacts du Livre et des souvenirs, sans inventer. Le dernier fait établi prime ; une offre n'est pas un fait accompli.''';
 
   static String _excerpt(String text, int limit) {
     final value = text.trim();
