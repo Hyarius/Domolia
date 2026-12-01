@@ -1,8 +1,6 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, curly_braces_in_flow_control_structures
-import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../ai/ai_controller.dart';
@@ -403,18 +401,15 @@ class IllustrationController extends ChangeNotifier {
       ]) {
         if (value.trim().isEmpty || value.length > 800) continue;
         final known = scene.visualIdentities[actorId] ?? const <String>[];
-        final normalized = normalizeImageKeywords(value);
-        final knownGroups = normalizeImageKeywords(known.join('; '))
-            .toLowerCase().split('; ').toSet();
-        final additions = field == 'visual_identity'
-            ? normalized.split('; ').where((group) =>
-                !knownGroups.contains(group.toLowerCase())).join('; ')
-            : normalized;
+        final knownCanon = scene.characters.any((c) =>
+            c.id == actorId && c.appearance.trim().isNotEmpty);
+        // An untyped list of new traits cannot reliably distinguish a missing
+        // trait from a contradiction. Keep established identities immutable.
+        if (field == 'visual_identity' &&
+            (knownCanon || known.isNotEmpty)) continue;
+        final additions = normalizeImageKeywords(value);
         if (additions.isEmpty) continue;
-        final suffix = field == 'visual_current' ? 'current'
-            : known.isEmpty ? 'identity'
-            : 'identity:' + sha256.convert(utf8.encode(additions.toLowerCase()))
-                .toString().substring(0, 12);
+        final suffix = field == 'visual_current' ? 'current' : 'identity';
         proposals.add(LiveMemoryFact(
           id: 'visual:' + actorId + ':' + suffix,
           category: 'character', entityId: actorId, label: name,
