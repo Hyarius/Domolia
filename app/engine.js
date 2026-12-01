@@ -1,7 +1,7 @@
 import {contractFor} from './contracts.js';
 import {assert,object,string,strings,uid,propose,bookFields,castFields,sceneContext,people,perspective,project,lastAnchor,validateFacts,validateBook} from './domain.js';
 import {rolesText as prompt} from './prompts.js';
-import {chatBody,decodeJson,unpack,transport,jsonObject} from './provider.js';
+import {chatBody,decodeJson,unpack,transport,EventStream} from './provider.js';
 
 export const bookContract={text:['title','premise (obligatoire)','lore','voice','art'],localImage:['cover'],textLists:['places','rules','groups','relations','history','threads','secrets','openings'],cast:{fields:castFields,lists:['knowledge','secrets','references'],required:['id','name']}};
 const message=(role,content)=>({role,content});
@@ -43,21 +43,35 @@ export class Operation {
     await this.state('running',role+' · '+(body?.model || 'catalogue'));
     await this.store.put('calls',rec);
     try {
-      const r=await this.send(profile,path,body,this.abort.signal);
+      let preview='',last=0;
+      const stream=role==='narration' && body.stream?new EventStream(piece=>{
+        preview+=piece;
+        if(Date.now()-last>150){last=Date.now();this.notify({...this.record,preview});}
+      }):null;
+      const r=await this.send(profile,path,body,this.abort.signal,stream?chunk=>{
+        try {stream.feed(chunk);} catch { /* The full frame validator records transport errors below. */ }
+      }:undefined);
       Object.assign(rec,{response:r.raw,status:r.status,contentType:r.type});
       this.abort.signal.throwIfAborted();
-      assert(r.status>=200 && r.status<300,'HTTP '+r.status+' · '+r.raw.slice(0,350));
+      if (r.status<200 || r.status>=300) {
+        const advice=r.status===413 || /context.length|context_length|max.*context/i.test(r.raw)
+          ? ' Le contexte dépasse la capacité de cette route. Sélectionnez un modèle à fenêtre plus large puis reprenez la demande.'
+          : r.status===429?' Limite fournisseur atteinte. La demande peut être reprise dans Activité IA.':'';
+        throw Error('HTTP '+r.status+' · '+r.raw.slice(0,350)+advice);
+      }
       const parsed=await read(r);
       rec.parsed=parsed;rec.usage=parsed?.usage ?? null;rec.cost=rec.usage?.cost ?? null;rec.validation='accepté';
       return parsed;
-    } catch(e) {rec.validation='rejeté';rec.error=String(e.message || e);throw e;}
+    } catch(e) {if(e.partial)rec.response=e.partial;rec.validation='rejeté';rec.error=String(e.message || e);throw e;}
     finally {rec.duration=Date.now()-rec.started;await this.store.put('calls',rec);}
   }
   async ask(role,instructions,payload,validate=null,schema=contractFor(instructions)) {
     const {profile,route}=this.route(role);
     let feedback=null;
     for (let attempt=0;attempt<(validate?2:1);attempt++) {
-      const messages=[message('system',instructions),message('user',typeof payload==='string'?payload:json(payload))];
+      let content=typeof payload==='string'?payload:json(payload);
+      if (['stage','narration'].includes(role) && payload.action) content+='\n\nInitiative à laquelle répondre maintenant : « '+payload.action+' »';
+      const messages=[message('system',instructions),message('user',content)];
       if (feedback) messages.push(message('user',feedback));
       const body=chatBody(profile,route,messages,validate?schema:null,this.config.stream);
       let invalid=false;
@@ -80,11 +94,36 @@ export class Operation {
 function stageResult(v,run) {
   assert(strings(v.present) && Array.isArray(v.discoveries) && string(v.direction),'Plan de scène incomplet.');
   validateBook({version:2,premise:'validation',cast:v.discoveries});
-  const old=people(run).map(c=>c.id), fresh=v.discoveries.map(c=>c.id);
-  assert(fresh.every(id=>!old.includes(id)) && v.present.every(id=>[...old,...fresh].includes(id)),'Personnage absent ou dupliqué dans le plan.');
-  return v;
+  const known=new Map(people(run).map(c=>[c.id,c]));
+  const discoveries=[],alreadyKnown=[];
+  for(const candidate of v.discoveries) {
+    const old=known.get(candidate.id);
+    if (!old) discoveries.push(candidate);
+    else {
+      assert(Object.entries(candidate).every(([k,x])=>JSON.stringify(old[k])===JSON.stringify(x)),
+        'La fiche existante de '+candidate.id+' a été modifiée dans discoveries. Retirez-la de cette liste.');
+      alreadyKnown.push(candidate.id);
+    }
+  }
+  assert(v.present.every(id=>known.has(id) || discoveries.some(c=>c.id===id)), 'Identifiant présent sans fiche connue.');
+  return {...v,discoveries,alreadyKnown};
 }
 const issues=v=>{assert(strings(v.issues),'Liste des incohérences attendue.');return v;};
+export function agencyIssues(prose,facts,prior) {
+  const issues=[];
+  for(const f of facts) {
+    if(f.owner==='player' && ['intent','belief'].includes(f.kind) && f.source==='prose' &&
+       !prior.some(p=>p.owner===f.owner && p.kind===f.kind && p.value===f.value)) {
+      issues.push('Le passage attribue au joueur une nouvelle pensée ou intention : « '+f.quote+' ».');
+    }
+  }
+  for(const line of prose.split(/\n+/)) {
+    if(/^\s*(?:(?:et|mais|alors)\s+)?(?:tu (?:décides de|comprends que|te promets de|sais que tu dois)|vous (?:décidez de|comprenez que|vous promettez de))/iu.test(line)) {
+      issues.push('Rendre au joueur cette décision ou interprétation : « '+line.trim()+' ».');
+    }
+  }
+  return [...new Set(issues)];
+}
 export function sourcePassages(action,prose) {
   return Object.entries({action,prose}).flatMap(([source,body])=>{
     const segments=body.match(/[^.!?…\n]+[.!?…]*|[.!?…]+/gu) || [body];
@@ -118,7 +157,9 @@ export async function play(op,run,action,{edited=null,fork=false}={}) {
           assert(passage,'Source numérotée inconnue.');
           return {...f,source:passage.source,quote:passage.quote};
         });
-        validateFacts(facts,action,prose,actors);return {...v,facts};
+        validateFacts(facts,action,prose,actors);
+        const agency=agencyIssues(prose,facts,context.current);
+        return {...v,issues:agency,facts};
       },schema);
     };
     let report=await check();

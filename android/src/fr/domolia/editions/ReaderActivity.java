@@ -5,8 +5,6 @@ import android.os.Bundle;
 import android.content.Intent;
 import android.net.Uri;
 import android.webkit.*;
-import android.view.WindowInsets;
-import android.view.View;
 import android.widget.Toast;
 import android.util.Base64;
 import org.json.JSONObject;
@@ -78,7 +76,7 @@ public final class ReaderActivity extends Activity {
     private static URL destination(String base,String path)throws Exception {
         URL u=new URL(base);
         if (!u.getProtocol().equals("https") || u.getUserInfo()!=null || u.getQuery()!=null || u.getRef()!=null || u.getHost().isEmpty() || base.endsWith("/")) throw new IOException("Adresse HTTPS invalide.");
-        if (!path.matches("/(chat/completions|images/generations|images/models|images|models)")) throw new IOException("Route inconnue.");
+        if (!path.matches("/(chat/completions|images/generations|images/edits|images/models|images|models)")) throw new IOException("Route inconnue.");
         return new URL(base+path);
     }
     public final class Bridge {

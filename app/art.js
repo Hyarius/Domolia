@@ -63,8 +63,10 @@ export async function illustrate(op,run,turnId,feedback='') {
       assert(refs.length>=(limits.min || 0) && refs.length<=(limits.max || 0),'Le modèle image accepte de '+(limits.min || 0)+' à '+(limits.max || 0)+' références, la scène en fournit '+refs.length+'.');
       if (refs.length) body.input_references=refs.map(r=>({type:'image_url',image_url:{url:r.data}}));
     } else {
-      assert(!refs.length,'Ce profil image utilise la génération sans référence. Choisissez un modèle OpenRouter conditionné pour cette scène.');
-      if (!route.model.startsWith('gpt-image')) body.response_format='b64_json';
+      if (refs.length) {
+        assert(profile.kind==='openai' && route.model.startsWith('gpt-image'),'Choisissez un modèle compatible avec les références visuelles de cette scène.');
+        path='/images/edits';body.images=refs.map(r=>({image_url:r.data}));
+      } else if (!route.model.startsWith('gpt-image')) body.response_format='b64_json';
     }
     const output=await op.exchange('image',profile,path,body,async r=>{const out=imageData(r.raw);await checkImage(out.data);return out;});
     let verdict={verdict:'unreviewed',observations:[]};

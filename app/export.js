@@ -11,8 +11,8 @@ export function zip(entries) {
   }
   for(const [name,data] of entries) {
     const n=utf8.encode(name), checksum=crc(data),len=data.length;
-    const h=header(30,(s,l)=>{l(0,0x04034b50);s(4,20);s(6,0x800);l(14,checksum);l(18,len);l(22,len);s(26,n.length);});
-    const c=header(46,(s,l)=>{l(0,0x02014b50);s(4,20);s(6,20);s(8,0x800);l(16,checksum);l(20,len);l(24,len);s(28,n.length);l(42,offset);});
+    const h=header(30,(s,l)=>{l(0,0x04034b50);s(4,20);s(6,0x800);s(12,33);l(14,checksum);l(18,len);l(22,len);s(26,n.length);});
+    const c=header(46,(s,l)=>{l(0,0x02014b50);s(4,20);s(6,20);s(8,0x800);s(14,33);l(16,checksum);l(20,len);l(24,len);s(28,n.length);l(42,offset);});
     parts.push(h,n,data);central.push(c,n);offset+=h.length+n.length+len;centralSize+=c.length+n.length;
   }
   const end=header(22,(s,l)=>{l(0,0x06054b50);s(8,entries.length);s(10,entries.length);l(12,centralSize);l(16,offset);});
@@ -26,7 +26,7 @@ export async function dossier(store,run,sections) {
   if(sections.includes('aside')) add('coulisses',run.asides);
   if(sections.includes('memory')) add('memoire',{...project(run),edits:run.edits});
   if(sections.includes('calls')) {
-    const related=new Set([...run.turns,...run.asides,...run.images].map(t=>t.operation));
+    const related=new Set([...(run.bookOperations || []),...[...run.turns,...run.asides,...run.images].map(t=>t.operation)]);
     const ops=(await store.all('ops')).filter(o=>o.scope===run.id || related.has(o.id) || o.scope===run.bookId);
     const ids=new Set(ops.map(o=>o.id));add('operations',ops);
     add('echanges',(await store.all('calls')).filter(c=>ids.has(c.operation)));

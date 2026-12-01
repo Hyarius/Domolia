@@ -34,7 +34,7 @@ export function propose(base, changes) {
   return validateBook(b);
 }
 export function newRun(book, label) {
-  return {id:uid(), rev:0, bookId:book.id, bookRev:book.rev, canon:clone(validateBook(book.data)), label:label || book.data.title || 'Ma partie', turns:[], edits:[], asides:[], images:[], created:Date.now(), updated:Date.now(), preferences:''};
+  return {id:uid(), rev:0, bookId:book.id, bookRev:book.rev, bookOperations:[...(book.operations || [])], canon:clone(validateBook(book.data)), label:label || book.data.title || 'Ma partie', turns:[], edits:[], asides:[], images:[], created:Date.now(), updated:Date.now(), preferences:''};
 }
 export function forkRun(run, index) {
   assert(Number.isInteger(index) && index >= 0 && index <= run.turns.length, 'Passage introuvable.');

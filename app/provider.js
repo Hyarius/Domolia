@@ -102,18 +102,18 @@ export function setKey(profile,key) {
 const pending=new Map();
 globalThis.domoliaReceive=(id,event,value)=>{
   const p=pending.get(id);if (!p) return;
-  if (event==='chunk') {p.chunks.push(value);return;}
-  if (event==='error') p.reject(Error(value));
+  if (event==='chunk') {p.chunks.push(value);p.onChunk?.(value);return;}
+  if (event==='error') p.reject(Object.assign(Error(value),{partial:p.chunks.join('')}));
   else p.resolve({raw:p.chunks.join(''),...JSON.parse(value)});
 };
-export async function transport(profile,path,body,signal) {
+export async function transport(profile,path,body,signal,onChunk) {
   signal?.throwIfAborted();
   const base=baseUrl(profile.base);
   if (globalThis.Domolia) {
     const id=crypto.randomUUID(), cancel=()=>Domolia.cancel(id);
     try {
       return await new Promise((resolve,reject)=>{
-        pending.set(id,{resolve,reject,chunks:[]});
+        pending.set(id,{resolve,reject,chunks:[],onChunk});
         signal?.addEventListener('abort',cancel,{once:true});
         Domolia.request(id,base,path,body===null?'':JSON.stringify(body));
       });
@@ -122,7 +122,17 @@ export async function transport(profile,path,body,signal) {
   const headers={'Content-Type':'application/json'};
   if (browserKeys.has(base)) headers.Authorization='Bearer '+browserKeys.get(base);
   const r=await fetch(base+path,{method:body===null?'GET':'POST',headers,body:body===null?undefined:JSON.stringify(body),signal,redirect:'error'});
-  return {status:r.status,type:r.headers.get('content-type') || '',raw:await r.text()};
+  const type=r.headers.get('content-type') || '';
+  if (!onChunk || !r.body) return {status:r.status,type,raw:await r.text()};
+  const reader=r.body.getReader(),decoder=new TextDecoder(),chunks=[];
+  try {
+    for (;;) {
+      const {done,value}=await reader.read();if(done)break;
+      const chunk=decoder.decode(value,{stream:true});chunks.push(chunk);onChunk(chunk);
+    }
+    const last=decoder.decode();chunks.push(last);if(last)onChunk(last);
+  } catch(e) {throw Object.assign(e,{partial:chunks.join('')});}
+  return {status:r.status,type,raw:chunks.join('')};
 }
 export function decodeJson(text) {
   const val=JSON.parse(text);

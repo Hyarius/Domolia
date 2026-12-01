@@ -42,7 +42,7 @@ async function execute(kind,scope,input,work){
   close();$('#notice').hidden=true;
   const op=new Operation(store,config,kind,scope,input,o=>{
     activity.hidden=false;
-    activity.innerHTML='<div class="bar between progress"><span>'+v.esc(stageLabels[kind] || kind)+' · '+v.esc(o.detail)+'</span>'+v.button('cancel','Interrompre')+'</div>';
+    activity.innerHTML='<div class="bar between progress"><span>'+v.esc(stageLabels[kind] || kind)+' · '+v.esc(o.detail)+'</span>'+v.button('cancel','Interrompre')+'</div>'+(o.preview?'<div class="previewText"><small>Brouillon en cours de rédaction</small><p>'+v.esc(o.preview.slice(-260))+'</p></div>':'');
   });
   active=op;
   try{return await work(op);}finally{active=null;activity.hidden=true;}
@@ -79,13 +79,15 @@ async function editMemory(run,fact,value,deleted=false) {
 async function handle(action,id){
   const r=currentRun;
   switch(action){
+    case 'addActor':$('#castForms').insertAdjacentHTML('beforeend',v.characterForm({id:'pnj-'+uid().slice(0,8)}));break;
     case 'cancel':active?.abort.abort();break;
     case 'newBook':case 'editBook':editing=books.find(b=>b.id===id);show(v.editor(editing));break;
     case 'workshop':editing=books.find(b=>b.id===id);show('<h2>Atelier du livre</h2>'+v.form('workshop',v.area('idea','Votre idée ou votre demande de modification','','6'),'Préparer une proposition'));break;
     case 'draft':await preview(drafts.find(d=>d.id===id));break;
     case 'applyDraft':{
       const d=dialogState.draft;assert(d && !d.applied,'Proposition déjà enregistrée.');
-      const book={id:d.base || uid(),rev:(d.expected ?? 0)+1,data:validateBook(d.data),updated:Date.now()};
+      const prior=books.find(b=>b.id===d.base);
+      const book={id:d.base || d.id,rev:(d.expected ?? 0)+1,data:validateBook(d.data),operations:[...(prior?.operations || []),...(d.operation?[d.operation]:[])],updated:Date.now()};
       await store.write([{store:'books',value:book,expected:d.expected},{store:'drafts',value:{...d,applied:book.id}}]);close();await nav('book/'+book.id);break;
     }
     case 'start':{const b=books.find(b=>b.id===id);show('<h2>Nouvelle partie</h2>'+v.form('start',v.input('label','Nom de la partie',v.title(b.data)),'Commencer'),{book:b});break;}
@@ -102,6 +104,14 @@ async function handle(action,id){
     case 'suggestion':{const a=r.asides.find(a=>a.id===id);show('<h2>Correction proposée</h2>'+v.form('memory',v.area('value','Valeur proposée',a.correction.value),'Appliquer à la mémoire'),{fact:a.correction.fact});break;}
     case 'provider':show('<h2>Fournisseur compatible</h2>'+v.form('provider',v.input('name','Nom du fournisseur')+v.input('base','URL de base HTTPS'),'Ajouter'));break;
     case 'key':{const p=config.profiles.find(p=>p.id===id);show('<h2>Clé · '+v.esc(p.name)+'</h2><p>'+v.esc(p.base)+'</p>'+v.form('key',v.input('secret','Nouvelle clé API (vide pour effacer)','','password'),'Enregistrer'),{profile:p});break;}
+    case 'preset':{
+      for(const role of roles){
+        page.querySelector('[name=provider-'+role+']').value='router';
+        page.querySelector('[name=model-'+role+']').value=role==='image'?'bytedance-seed/seedream-4.5':['narration','author'].includes(role)?'anthropic/claude-sonnet-4.6':'openai/gpt-5.4';
+        page.querySelector('[name=format-'+role+']').value='schema';
+      }
+      page.querySelector('[name=vision]').checked=true;notice('Sélection chargée. Enregistrez les réglages pour l’utiliser.');break;
+    }
     case 'catalog':show('<h2>Catalogue des modèles</h2>'+v.form('catalog','<label>Fournisseur<select name="profile">'+v.options(config.profiles.map(p=>[p.id,p.name]),config.profiles[0].id)+'</select></label><label><input type="checkbox" name="images"> Catalogue image OpenRouter</label>','Consulter'));break;
     case 'export':show('<h2>Exporter le dossier</h2>'+v.form('export',[['book','Livre'],['story','Histoire'],['aside','Coulisses'],['memory','Mémoire et sources'],['images','Images, références et prompts'],['calls','Échanges IA bruts, erreurs et opérations']].map(([k,label])=>'<label><input type="checkbox" name="'+k+'" '+(k==='calls'?'':'checked')+'> '+v.esc(label)+'</label>').join('')+'<p><small>Les échanges bruts incluent le contexte transmis, y compris les secrets narratifs et les images envoyées au fournisseur.</small></p>','Créer le ZIP'));break;
     case 'call':show('<h2>Échange IA</h2>'+v.pre(await store.get('calls',id)));break;
@@ -123,6 +133,14 @@ async function submit(kind,fd) {
     case 'start':{const n=newRun(dialogState.book,get('label'));await store.put('runs',n,null);close();await nav('read/'+n.id);break;}
     case 'book':{
       const extra=JSON.parse(get('extra') || '{}'),data={...extra,version:2,premise:get('premise'),title:get('title'),art:get('art')};
+      const cast=[...document.querySelectorAll('.castcard')].map(card=>{
+        const field=n=>card.querySelector('[name='+n+']').value.trim();
+        const c={id:field('actorId'),name:field('actorName')};
+        for(const [k,n] of Object.entries({identity:'actorIdentity',appearance:'actorAppearance',motives:'actorMotives',voice:'actorVoice'}))if(field(n))c[k]=field(n);
+        for(const [k,n] of Object.entries({knowledge:'actorKnowledge',secrets:'actorSecrets'}))if(field(n))c[k]=field(n).split(/\n+/).map(s=>s.trim()).filter(Boolean);
+        const refs=JSON.parse(field('actorRefs'));if(refs.length)c.references=refs;return c;
+      });
+      if(cast.length || editing?.data.cast)data.cast=cast;
       if(editing?.data.cover)data.cover=editing.data.cover;
       const cover=fd.get('coverFile'),portrait=fd.get('portrait');
       if(cover?.size)data.cover='media:'+await store.attach(cover);
@@ -160,6 +178,7 @@ document.addEventListener('click',async e=>{
   if(e.target.closest('#notice')){$('#notice').hidden=true;return;}
   const b=e.target.closest('button');
   if(!b)return;
+  if(b.dataset.act==='removeActor'){b.closest('.castcard').remove();return;}
   try{
     if(b.dataset.nav){close();await nav(b.dataset.nav);}
     else if(b.dataset.act)await handle(b.dataset.act,b.dataset.id);
