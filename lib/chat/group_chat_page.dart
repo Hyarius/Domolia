@@ -547,6 +547,14 @@ class _GroupChatPageState extends State<GroupChatPage> {
     }
   }
 
+  Future<void> _openNarratorDiscussion() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _NarratorDiscussionPanel(chat: widget.controller),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final chat = widget.controller;
@@ -754,6 +762,12 @@ class _GroupChatPageState extends State<GroupChatPage> {
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        IconButton(
+                          key: const ValueKey('chatNarratorDiscussion'),
+                          tooltip: 'Discuter avec le narrateur hors-jeu',
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          onPressed: _openNarratorDiscussion,
+                        ),
                         if (widget.illustrations != null)
                           IconButton(
                             key: const ValueKey('chatIllustrateLastScene'),
@@ -787,6 +801,143 @@ class _GroupChatPageState extends State<GroupChatPage> {
           ),
         );
       },
+    );
+  }
+}
+
+/// A separate modal conversation, never a playable player message.
+class _NarratorDiscussionPanel extends StatefulWidget {
+  const _NarratorDiscussionPanel({required this.chat});
+
+  final NarrativeChatController chat;
+
+  @override
+  State<_NarratorDiscussionPanel> createState() =>
+      _NarratorDiscussionPanelState();
+}
+
+class _NarratorDiscussionPanelState extends State<_NarratorDiscussionPanel> {
+  final _question = TextEditingController();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _question.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = _question.text.trim();
+    if (text.isEmpty || widget.chat.busy || widget.chat.discussionBusy) return;
+    if (text.length > 4000) return;
+    _question.clear();
+    unawaited(widget.chat.askNarrator(text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chat = widget.chat;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final height = MediaQuery.sizeOf(context).height;
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SafeArea(
+        child: SizedBox(
+          height: (height - keyboard) * .85,
+          child: AnimatedBuilder(
+            animation: chat,
+            builder: (context, _) {
+              final entries = chat.narratorDiscussion;
+              return Column(
+                children: [
+                  ListTile(
+                    title: const Text('Discussion hors-jeu'),
+                    subtitle: const Text(
+                      'Ne modifie pas le récit. Explications rétrospectives, '
+                      'pas accès au raisonnement interne. Appels IA facturables.',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Fermer',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                  Expanded(
+                    child: entries.isEmpty
+                        ? const Center(
+                            child: Text('Posez une question au narrateur.'),
+                          )
+                        : ListView.builder(
+                            controller: _scroll,
+                            reverse: true,
+                            itemCount: entries.length,
+                            itemBuilder: (context, index) {
+                              final entry = entries[entries.length - 1 - index];
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ListTile(
+                                    title: const Text('Vous · hors-jeu'),
+                                    subtitle: SelectableText(entry.question),
+                                  ),
+                                  ListTile(
+                                    title: const Text('Narrateur · hors-jeu'),
+                                    subtitle: SelectableText(
+                                      entry.answer ?? entry.error ??
+                                          (chat.discussionBusy && index == 0
+                                              ? 'Réponse en cours…'
+                                              : 'Réponse non disponible.'),
+                                    ),
+                                  ),
+                                  const Divider(),
+                                ],
+                              );
+                            },
+                          ),
+                  ),
+                  if (chat.discussionError != null)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(chat.discussionError!),
+                    ),
+                  if (chat.busy)
+                    const Text('Attendez la fin de la narration.'),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('narratorDiscussionInput'),
+                            controller: _question,
+                            maxLines: 3,
+                            minLines: 1,
+                            maxLength: 4000,
+                            enabled: !chat.discussionBusy && !chat.busy,
+                            decoration: const InputDecoration(
+                              hintText: 'Pourquoi ce choix narratif ?',
+                              counterText: '',
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        IconButton(
+                          key: const ValueKey('narratorDiscussionSend'),
+                          tooltip: 'Envoyer la question',
+                          icon: const Icon(Icons.send),
+                          onPressed: chat.discussionBusy || chat.busy ||
+                              _question.text.trim().isEmpty ? null : _send,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
