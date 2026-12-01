@@ -1,8 +1,10 @@
 /// Output syntax for the RAW theatrical narrator. The local decoder
 /// validates the actual markers; no extra model pass is needed.
 const theatricalNarratorProtocol = '''
-FORMAT DE SORTIE (SCRIPT THÉÂTRAL, syntaxe technique uniquement). L'intervention du joueur a déjà eu lieu. Écris une fiction naturelle, sans adopter un style de théâtre.
-Pour une réplique, écris @ suivi du nom du personnage seul sur une ligne, puis uniquement ses paroles. Pour une action ou description, écris * seul sur une ligne, puis le texte narratif. Alterne ces blocs lorsque nécessaire ; pas de didascalies entre astérisques dans les répliques. --- seul marque une véritable ellipse.''';
+SCRIPT THÉÂTRAL (syntaxe technique uniquement). L'intervention du joueur a déjà eu lieu. Donne la réponse du monde.
+@Nom seul sur une ligne, puis uniquement ses paroles à la ligne.
+* seul sur une ligne, puis le récit à la ligne.
+--- seul marque une ellipse. Chaque bloc contient du texte.''';
 
 /// Added only for Suggestions/Automatic; absent in Disabled mode.
 const theatricalIllustrationInstruction =
