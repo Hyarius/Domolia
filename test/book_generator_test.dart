@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:domolia/ai/ai_provider.dart';
+import 'package:domolia/ai/ai_diagnostics.dart';
 import 'package:domolia/ai/ai_task_routing.dart';
 import 'package:domolia/books/book_definition.dart';
 import 'package:domolia/books/book_generation_prompt.dart';
@@ -27,6 +28,7 @@ class FakeProvider implements AiChatProvider {
   final List<String> responses;
   final requests = <List<AiMessage>>[];
   final budgets = <int>[];
+  final configurations = <AiConfiguration>[];
   void Function()? onComplete;
   @override
   Future<List<AiModel>> listModels(AiConfiguration configuration) async =>
@@ -37,6 +39,7 @@ class FakeProvider implements AiChatProvider {
   }) async {
     requests.add(List.of(messages));
     budgets.add(maxTokens);
+    configurations.add(configuration);
     onComplete?.call();
     return responses.removeAt(0);
   }
@@ -129,6 +132,56 @@ void main() {
       instructions: 'Create', configuration: config, settings: settings,
     ), throwsA(isA<AiProviderException>()));
     expect(provider.requests, hasLength(1));
+  });
+
+  test('Streaming generation exposes real HTTP exchanges and repair attempts', () async {
+    final exchanges = <AiExchange>[];
+    final attempts = <int>[];
+    var requests = 0;
+    final provider = OpenAiCompatibleChatProvider(client: MockClient((req) async {
+      final body = jsonDecode(req.body) as Map;
+      expect(body['stream'], true);
+      requests++;
+      final answer = requests == 1 ? 'bad-json' : response();
+      final split = answer.length ~/ 2;
+      String event(String value) => 'data: PLACEHOLDER\n\n';
+      final wire = [
+        event(answer.substring(0, split)),
+        event(answer.substring(split)),
+        'data: USAGE\n\n',
+        'data: [DONE]\n\n',
+      ].join();
+      return http.Response.bytes(utf8.encode(wire), 200,
+        headers: {'content-type': 'text/event-stream; charset=utf-8'});
+    }));
+    final book = await BookGenerator(provider).generate(
+      instructions: 'Create a Book', configuration: config, settings: settings,
+      onAttempt: attempts.add, onExchange: exchanges.add,
+    );
+    expect(book.title, source.title);
+    expect(attempts, [1, 2]);
+    expect(exchanges, hasLength(2));
+    expect(exchanges.first.stage, 'book_creator');
+    expect(exchanges.last.stage, 'book_creator_repair_1');
+    expect(exchanges.last.statusCode, 200);
+    expect(exchanges.last.completedAtUtc, isNotNull);
+    expect(exchanges.last.promptTokens, 21);
+    expect(exchanges.last.completionTokens, 42);
+    expect(exchanges.last.totalResponseBytes, greaterThan(0));
+    expect(exchanges.last.exportJson(), contains('data:'));
+    expect(exchanges.last.exportJson(), isNot(contains(config.apiKey)));
+    expect(exchanges.last.requestBody, contains('Invalid Book'));
+  });
+
+  test('Book generation timeout is scoped to the task and preserves reasoning', () async {
+    final provider = FakeProvider([response()]);
+    await BookGenerator(provider).generate(
+      instructions: 'Create', configuration: config, settings: settings,
+    );
+    expect(provider.configurations.single.responseTimeout, const Duration(minutes: 5));
+    expect(config.responseTimeout, isNull);
+    expect(config.withResponseTimeout(const Duration(minutes: 5))
+        .withReasoning('high').responseTimeout, const Duration(minutes: 5));
   });
 
   test('Native schema request and explicit unsupported-parameter fallback', () async {

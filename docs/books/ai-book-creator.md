@@ -44,3 +44,7 @@ l'assistant vaut pour cette génération uniquement.
 Les tests utilisent des fournisseurs simulés, sans requête IA réelle.
 La limite du budget de sortie ChatGPT OSS reste celle de son transport;
 il ne faut pas la présenter comme une garantie de coût.
+
+## Échanges IA et délais
+
+Le bouton « Voir les échanges IA » ouvre les requêtes HTTP réelles et les réponses brutes (SSE ou JSON), avec les clés API masquées. Il est disponible pendant et après une génération, y compris si elle échoue. La tentative, le temps écoulé et les octets reçus sont affichés pendant la génération. Les traces de la dernière génération ou correction restent en mémoire uniquement dans cet écran ; elles peuvent contenir le canon et ses secrets. Les fournisseurs de streaming sont utilisés lorsque le schéma natif n'est pas disponible ; le schéma natif reste prioritaire. Les délais de réponse et d'inactivité du transport sont portés à cinq minutes pour la création de Livre uniquement. Les délais de narration ne changent pas. Annuler empêche l'application d'une réponse tardive, sans garantir l'interruption immédiate de la requête réseau.

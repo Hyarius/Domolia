@@ -436,6 +436,12 @@ void main() {
     expect(library.books, isEmpty);
     expect(provider.calls, 1);
     expect(find.text('Proposition 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bookGenerationTrace')));
+    await tester.pumpAndSettle();
+    expect(find.text('Appels IA du Livre'), findsOneWidget);
+    expect(find.text('Aucun échange HTTP capturé.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pumpAndSettle();
     await tester.enterText(input, 'Change le titre');
     await tester.pumpAndSettle();
     await tester.ensureVisible(run);
