@@ -2,6 +2,7 @@ import '../ai/ai_diagnostics.dart';
 import '../ai/ai_usage.dart';
 import 'chat_protocol.dart';
 import 'raw_generation.dart';
+import 'narrator_discussion.dart';
 
 enum ChatExportScope { complete, lastScenes, lastMessages }
 
@@ -9,6 +10,7 @@ enum ChatExportScope { complete, lastScenes, lastMessages }
 /// excluded because they are not part of the saved conversation.
 Map<String, dynamic> exportConversation(
   List<ChatTimelineEvent> timeline, {
+  List<NarratorDiscussionEntry> narratorDiscussion = const [],
   ChatExportScope scope = ChatExportScope.complete,
   int count = 1,
   String? bookTitle,
@@ -58,6 +60,8 @@ Map<String, dynamic> exportConversation(
     },
     'totalEventsInConversation': timeline.length,
     'exportedEvents': selected.length,
+    if (narratorDiscussion.isNotEmpty)
+      'narratorDiscussion': [for (final entry in narratorDiscussion) entry.toJson()],
     'events': [
       for (final event in selected)
         if (event is ChatSceneChange)
@@ -92,6 +96,7 @@ Map<String, dynamic> exportAiPipelineTrace(
   List<RawGeneration> rawGenerations,
   List<StoredAiDiagnostic> diagnostics, {
   AiExchange? latestExchange,
+  List<NarratorDiscussionEntry> narratorDiscussion = const [],
   String? bookTitle,
   String? sessionTitle,
 }) {
@@ -143,7 +148,9 @@ Map<String, dynamic> exportAiPipelineTrace(
   final unassigned = <Map<String, dynamic>>[];
   for (final exchange in exchanges) {
     final id = exchange['playerEventId'];
-    if (id is int) {
+    if (exchange['stage'] == 'narrator_discussion') {
+      unassigned.add(exchange);
+    } else if (id is int) {
       (turn(id)['phases'] as List<Map<String, dynamic>>).add(exchange);
     } else {
       unassigned.add(exchange);
@@ -236,6 +243,8 @@ Map<String, dynamic> exportAiPipelineTrace(
         'les échanges capturés, mais les messages, le Lore et les '
         'réponses peuvent contenir des données privées.',
     'capturedExchangeCount': exchanges.length,
+    if (narratorDiscussion.isNotEmpty)
+      'narratorDiscussion': [for (final entry in narratorDiscussion) entry.toJson()],
     'unreadableDiagnosticCount': invalidDiagnostics,
     'turns': turns.values.toList(growable: false),
     'unassignedExchanges': unassigned,
