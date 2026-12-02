@@ -38,3 +38,9 @@ test('art includes durable appearance, visible action and composition',()=>{
  const p={subjects:[{id:'alma',action:'boit',expression:'calme',pose:'assise',clothing:'ciré',position:'à gauche'}],objects:['tasse'],setting:'guichet',light:'aube',framing:'plan moyen',composition:'triangle'};
  const out=renderPrompt(visiblePlan(p,cast),cast,'gouache','keywords');assert.match(out,/argenté/);assert.match(out,/; guichet;/);assert.throws(()=>visiblePlan({...p,subjects:[{id:'intrus'}]},cast));
 });
+test('a sourced recall cannot silently acquire a competing invented code',async()=>{
+ const {identifierIssues}=await import('../app/engine.js');
+ const context={canon:{},current:[{owner:'world',kind:'state',key:'code-lettre',value:'Écume-47'}],recent:[],recall:[]};
+ assert.equal(identifierIssues('Quel est le code ?', 'Mareille-23 ou Écume-47 ?',context).length,1);
+ assert.deepEqual(identifierIssues('Quel est le code ?', 'Écume-47.',context),[]);
+});

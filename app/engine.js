@@ -109,6 +109,17 @@ function stageResult(v,run) {
   return {...v,discoveries,alreadyKnown};
 }
 const issues=v=>{assert(strings(v.issues),'Liste des incohérences attendue.');return v;};
+// A closed recall question about an established code must not gain a competing identifier.
+export function identifierIssues(action, prose, context) {
+  if (!/\bcode\b/iu.test(action)) return [];
+  const established=context.current.filter(f=>f.owner==='world' && f.kind==='state' && /code/iu.test(f.key));
+  if (established.length!==1) return [];
+  const identifiers=prose.match(/\p{L}{2,}[-‐‑]\d{2,}/gu) || [];
+  const sources=JSON.stringify([context.canon,context.current,context.recent,context.recall,action]);
+  return [...new Set(identifiers)].filter(id=>!sources.includes(id)).map(id=>
+    'La question porte sur le code établi « '+established[0].value+' ». La réponse introduit « '+id+' » sans source.');
+}
+
 export function agencyIssues(prose,facts,prior) {
   const issues=[];
   for(const f of facts) {
@@ -158,7 +169,7 @@ export async function play(op,run,action,{edited=null,fork=false}={}) {
           return {...f,source:passage.source,quote:passage.quote};
         });
         validateFacts(facts,action,prose,actors);
-        const agency=agencyIssues(prose,facts,context.current);
+        const agency=[...agencyIssues(prose,facts,context.current),...identifierIssues(action,prose,context)];
         return {...v,issues:agency,facts};
       },schema);
     };
