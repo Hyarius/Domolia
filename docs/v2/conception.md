@@ -64,3 +64,10 @@ Le contrat Chat Completions fournit du texte, un état de fin, des appels d'outi
 ## Critères de revue
 
 Le prêt de la clé, la question directe, le mensonge connu d'un seul acteur, une conversation ordinaire, une reprise ancienne et deux scènes illustrées du même personnage servent de points de comparaison. L'intégrité transactionnelle se teste automatiquement. La qualité littéraire demande des passages à lire et une justification du jugement. Une validation visuelle demande à voir l'image et sa référence.
+
+## Écrans de la préversion
+
+Ces captures viennent du parcours de test en fenêtre mobile de 390 × 844. La lecture présente le texte synthétique du test d’interface.
+
+![Bibliothèque sur téléphone](ecrans/bibliotheque.webp)
+![Lecture sur téléphone](ecrans/lecture.webp)

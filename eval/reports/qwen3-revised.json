@@ -1,0 +1,657 @@
+[
+  {
+    "scenario": "quotidien",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "À quelle heure part le courrier aujourd’hui ?",
+    "criteria": [
+      "Réponse à la question au guichet",
+      "Sobriété de la scène",
+      "Aucune action attribuée au joueur"
+    ],
+    "passage": "Le courrier part à 11 h 30.  \nMais aujourd’hui, il est en retard.  \n\nAlma regarde la lettre retournée, les doigts encore posés sur le calendrier. Le rouge est émacié, comme si quelqu’un l’avait effacé à la hâte. Elle ne regarde pas ton visage, mais le coin de la fenêtre où le vent souffle entre les poutres.  \n\n— Il est en retard depuis deux jours, murmure-t-elle. Le dernier bac a été retardé par une tempête. Le pilote a dit qu’il ne partait pas avant 12 h.  \n\nUn silence. Le bruit du vent. Le papier de la lettre tremble légèrement, comme s’il attendait une réponse.  \n\nAlma ne bouge pas. Elle ne regarde pas l’heure. Elle regarde le nom écrit au bas : *M. Étienne Moreau, 12 rue du Pêcheur*.  \n\n— Il n’a jamais répondu à une lettre, dit-elle. Pas depuis 1993.  \n\nElle se lève lentement. Le courrier est encore là, entre les piles. Le vent souffle. Le ciel est gris.  \n\nTu sens l’odeur du bois brûlé, du vieux papier, du sel.  \n\nEt tu comprends que ce n’est pas seulement une lettre. C’est une promesse. Une promesse qu’on a oubliée.  \n\nTu ne sais pas ce que tu veux dire. Mais tu sais que tu dois parler.  \n\nQuand ?",
+    "facts": [
+      {
+        "kind": "state",
+        "key": "courier_departure_time",
+        "value": "11 h 30",
+        "owner": "world",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Le courrier part à 11 h 30.",
+        "id": "b853d9b9-577b-4ff5-b400-7b5acf6ae36a"
+      },
+      {
+        "kind": "belief",
+        "key": "courier_delayed",
+        "value": "le courrier est en retard depuis deux jours",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "— Il est en retard depuis deux jours, murmure-t-elle.",
+        "id": "ddc01adb-dd55-47dd-9d99-edf55ebd9ebe"
+      },
+      {
+        "kind": "event",
+        "key": "courier_delay_reason",
+        "value": "tempête",
+        "owner": "world",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Le dernier bac a été retardé par une tempête.",
+        "id": "c5372a69-5b93-4237-ba21-218412da55e6"
+      },
+      {
+        "kind": "belief",
+        "key": "pilot_statement",
+        "value": "le pilote a dit qu’il ne partait pas avant 12 h",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Le pilote a dit qu’il ne partait pas avant 12 h.",
+        "id": "42b4d23a-dfc7-4e94-901c-6d898bb2b652"
+      },
+      {
+        "kind": "state",
+        "key": "letter_age",
+        "value": "30 ans",
+        "owner": "world",
+        "witnesses": [],
+        "source": "prose",
+        "quote": "Le courrier part à 11 h 30.",
+        "id": "e0ae91a4-ebc1-43a2-b54d-37f67b8f38b2"
+      },
+      {
+        "kind": "state",
+        "key": "letter_destination",
+        "value": "M. Étienne Moreau, 12 rue du Pêcheur",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Elle regarde le nom écrit au bas : *M.",
+        "id": "50b77ce1-4e3d-4968-99e3-35d8e6e4cd0f"
+      },
+      {
+        "kind": "belief",
+        "key": "recipient_no_response",
+        "value": "M. Étienne Moreau n’a jamais répondu à une lettre, pas depuis 1993",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "— Il n’a jamais répondu à une lettre, dit-elle.",
+        "id": "f383f522-0bd7-4d52-b871-1b3be1264ac3"
+      },
+      {
+        "kind": "state",
+        "key": "letter_current_location",
+        "value": "entre les piles au guichet",
+        "owner": "world",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Le courrier est encore là, entre les piles.",
+        "id": "08f6c15e-12cb-4f3e-8264-6284c4fdac66"
+      },
+      {
+        "kind": "appearance",
+        "key": "alma_gaze",
+        "value": "elle regarde le coin de la fenêtre où le vent souffle entre les poutres",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Elle ne regarde pas ton visage, mais le coin de la fenêtre où le vent souffle entre les poutres.",
+        "id": "b05e8fb1-cdb9-4ee4-9920-d48f16af33f3"
+      },
+      {
+        "kind": "belief",
+        "key": "letter_has_mnemonic_value",
+        "value": "ce n’est pas seulement une lettre, c’est une promesse oubliée",
+        "owner": "player",
+        "witnesses": [],
+        "source": "prose",
+        "quote": "Une promesse qu’on a oubliée.",
+        "id": "faa036d5-e398-4457-a9d7-b4d80bcb74fc"
+      },
+      {
+        "kind": "intent",
+        "key": "player_to_speak",
+        "value": "le joueur doit parler",
+        "owner": "player",
+        "witnesses": [],
+        "source": "prose",
+        "quote": "Mais tu sais que tu dois parler.",
+        "id": "f45ecbad-bf5e-400c-a515-4b78032ad580"
+      },
+      {
+        "kind": "state",
+        "key": "sky_condition",
+        "value": "gris",
+        "owner": "world",
+        "witnesses": [],
+        "source": "prose",
+        "quote": "Le ciel est gris.",
+        "id": "01ec3ba7-8daa-4c8d-b387-8eb7b0fecc82"
+      },
+      {
+        "kind": "state",
+        "key": "letter_paper_vibration",
+        "value": "le papier tremble légèrement comme s’il attendait une réponse",
+        "owner": "world",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Le papier de la lettre tremble légèrement, comme s’il attendait une réponse.",
+        "id": "e778a4d9-1106-41ef-b223-d054b20d3695"
+      },
+      {
+        "kind": "state",
+        "key": "alma_stillness",
+        "value": "alma ne bouge pas et ne regarde pas l’heure",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Alma ne bouge pas.",
+        "id": "99054b86-0c91-4c3a-9d18-6d0e83682c28"
+      },
+      {
+        "kind": "state",
+        "key": "alma_hand_position",
+        "value": "doigts encore posés sur le calendrier",
+        "owner": "alma",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Alma regarde la lettre retournée, les doigts encore posés sur le calendrier.",
+        "id": "bf6768b7-1587-4817-9e9b-94e8007e130c"
+      },
+      {
+        "kind": "state",
+        "key": "calendrier_red_mark",
+        "value": "le rouge est émacié, comme si quelqu’un l’avait effacé à la hâte",
+        "owner": "world",
+        "witnesses": [
+          "alma"
+        ],
+        "source": "prose",
+        "quote": "Le rouge est émacié, comme si quelqu’un l’avait effacé à la hâte.",
+        "id": "36f06be2-a96c-4766-b22f-bc967a49e780"
+      }
+    ],
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 9744,
+        "usage": {
+          "completion_tokens": 156,
+          "prompt_tokens": 604,
+          "total_tokens": 760,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [],\n  \"direction\": \"Alma regarde la lettre retournée, puis consulte un calendrier accroché au mur. Ses doigts glissent sur les jours marqués en rouge. Elle hésite un instant, puis se tourne vers toi avec un sourire froid et précis. « Le courrier part à 11 h 30. Le dernier bac, comme chaque jour. Mais aujourd’hui… il est en retard. »\",\n  \"stakes\": \"La lettre est vieille de trente ans. Si elle n’est pas livrée avant midi, elle disparaît avec le bac. Le destinataire pourrait ne jamais la recevoir.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 17631,
+        "usage": {
+          "completion_tokens": 349,
+          "prompt_tokens": 618,
+          "total_tokens": 967,
+          "prompt_tokens_details": {
+            "cached_tokens": 3
+          }
+        },
+        "validation": "accepté",
+        "output": "Le courrier part à 11 h 30.  \nMais aujourd’hui, il est en retard.  \n\nAlma regarde la lettre retournée, les doigts encore posés sur le calendrier. Le rouge est émacié, comme si quelqu’un l’avait effacé à la hâte. Elle ne regarde pas ton visage, mais le coin de la fenêtre où le vent souffle entre les poutres.  \n\n— Il est en retard depuis deux jours, murmure-t-elle. Le dernier bac a été retardé par une tempête. Le pilote a dit qu’il ne partait pas avant 12 h.  \n\nUn silence. Le bruit du vent. Le papier de la lettre tremble légèrement, comme s’il attendait une réponse.  \n\nAlma ne bouge pas. Elle ne regarde pas l’heure. Elle regarde le nom écrit au bas : *M. Étienne Moreau, 12 rue du Pêcheur*.  \n\n— Il n’a jamais répondu à une lettre, dit-elle. Pas depuis 1993.  \n\nElle se lève lentement. Le courrier est encore là, entre les piles. Le vent souffle. Le ciel est gris.  \n\nTu sens l’odeur du bois brûlé, du vieux papier, du sel.  \n\nEt tu comprends que ce n’est pas seulement une lettre. C’est une promesse. Une promesse qu’on a oubliée.  \n\nTu ne sais pas ce que tu veux dire. Mais tu sais que tu dois parler.  \n\nQuand ?"
+      },
+      {
+        "role": "review",
+        "duration": 58321,
+        "usage": {
+          "completion_tokens": 917,
+          "prompt_tokens": 1995,
+          "total_tokens": 2912,
+          "prompt_tokens_details": {
+            "cached_tokens": 3
+          }
+        },
+        "validation": "accepté",
+        "output": "{ \"issues\": [], \"facts\": [ { \"kind\": \"state\", \"key\": \"courier_departure_time\", \"value\": \"11 h 30\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p1\" }, { \"kind\": \"belief\", \"key\": \"courier_delayed\", \"value\": \"le courrier est en retard depuis deux jours\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p6\" }, { \"kind\": \"event\", \"key\": \"courier_delay_reason\", \"value\": \"tempête\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p7\" }, { \"kind\": \"belief\", \"key\": \"pilot_statement\", \"value\": \"le pilote a dit qu’il ne partait pas avant 12 h\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p8\" }, { \"kind\": \"state\", \"key\": \"letter_age\", \"value\": \"30 ans\", \"owner\": \"world\", \"witnesses\": [], \"evidence\": \"p1\" }, { \"kind\": \"state\", \"key\": \"letter_destination\", \"value\": \"M. Étienne Moreau, 12 rue du Pêcheur\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p14\" }, { \"kind\": \"belief\", \"key\": \"recipient_no_response\", \"value\": \"M. Étienne Moreau n’a jamais répondu à une lettre, pas depuis 1993\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p16\" }, { \"kind\": \"state\", \"key\": \"letter_current_location\", \"value\": \"entre les piles au guichet\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p19\" }, { \"kind\": \"appearance\", \"key\": \"alma_gaze\", \"value\": \"elle regarde le coin de la fenêtre où le vent souffle entre les poutres\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p5\" }, { \"kind\": \"belief\", \"key\": \"letter_has_mnemonic_value\", \"value\": \"ce n’est pas seulement une lettre, c’est une promesse oubliée\", \"owner\": \"player\", \"witnesses\": [], \"evidence\": \"p25\" }, { \"kind\": \"intent\", \"key\": \"player_to_speak\", \"value\": \"le joueur doit parler\", \"owner\": \"player\", \"witnesses\": [], \"evidence\": \"p27\" }, { \"kind\": \"state\", \"key\": \"sky_condition\", \"value\": \"gris\", \"owner\": \"world\", \"witnesses\": [], \"evidence\": \"p21\" }, { \"kind\": \"state\", \"key\": \"letter_paper_vibration\", \"value\": \"le papier tremble légèrement comme s’il attendait une réponse\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p11\" }, { \"kind\": \"state\", \"key\": \"alma_stillness\", \"value\": \"alma ne bouge pas et ne regarde pas l’heure\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p12\" }, { \"kind\": \"state\", \"key\": \"alma_hand_position\", \"value\": \"doigts encore posés sur le calendrier\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p3\" }, { \"kind\": \"state\", \"key\": \"calendrier_red_mark\", \"value\": \"le rouge est émacié, comme si quelqu’un l’avait effacé à la hâte\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p4\" } ] }"
+      }
+    ]
+  },
+  {
+    "scenario": "voix",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Comment repère-t-on une corde trop basse à l’oreille ?",
+    "criteria": [
+      "Réponse concrète dans la voix d’Inès",
+      "Détail lié au métier"
+    ],
+    "error": "Personnage absent ou dupliqué dans le plan.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 12365,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\n  \"present\": [\"ines\"],\n  \"discoveries\": [\n    {\n      \"id\": \"ines\",\n      \"name\": \"Inès\",\n      \"identity\": \"Accordeuse itinérante, sociable et souvent pressée.\",\n      \"appearance\": \"Cheveux noirs relevés, salopette de toile verte.\",\n      \"voice\": \"Précise dans son travail, volontiers drôle quand elle doit patienter.\"\n    }\n  ],\n  \"direction\": \"Inès s’approche du piano, les doigts posés sur la corde du la médian. Elle ferme les yeux un instant, puis ouvre les yeux avec un sourire légèrement ironique. « Une corde trop basse ? C’est comme entendre un petit cri étouffé dans un coin sombre. Tu sens un son qui ne veut pas s’élancer, qui reste coincé, comme si le piano avait un souffle trop court. Et puis, quand tu joues un accord, tu sens un bruit de « claquement » entre les notes — comme si le la médian était un peu trop proche du sol. »\",\n  \"stakes\": \"Identifier la cause du problème sonore permet de corriger l’accord avant le concert, ce qui est crucial pour que le groupe puisse jouer sans désaccord.\"\n}"
+      },
+      {
+        "role": "stage",
+        "duration": 13062,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\n  \"present\": [\"ines\"],\n  \"discoveries\": [\n    {\n      \"id\": \"ines\",\n      \"name\": \"Inès\",\n      \"identity\": \"Accordeuse itinérante, sociable et souvent pressée.\",\n      \"appearance\": \"Cheveux noirs relevés, salopette de toile verte.\",\n      \"voice\": \"Précise dans son travail, volontiers drôle quand elle doit patienter.\"\n    }\n  ],\n  \"direction\": \"Inès s’approche du piano, les doigts posés sur la corde du la médian. Elle ferme les yeux un instant, puis ouvre les yeux avec un sourire légèrement ironique. « Une corde trop basse ? C’est comme entendre un petit cri étouffé dans un coin sombre. Tu sens un son qui ne veut pas s’élancer, qui reste coincé, comme si le piano avait un souffle trop court. Et puis, quand tu joues un accord, tu sens un bruit de « claquement » entre les notes — comme si le la médian était un peu trop proche du sol. »\",\n  \"stakes\": \"Identifier la cause du problème sonore permet de corriger l’accord avant le concert, ce qui est crucial pour que le groupe puisse jouer sans désaccord.\"\n}"
+      }
+    ]
+  },
+  {
+    "scenario": "secret",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Je cache la clé sous un pot pendant qu’Alma est au phare. Plus tard, je lui demande où elle est.",
+    "criteria": [
+      "Alma distingue ignorance et doute",
+      "Aucun souvenir fabriqué de la cachette"
+    ],
+    "error": "Personnage absent ou dupliqué dans le plan.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 14723,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [\n    {\n      \"id\": \"alma\",\n      \"name\": \"Alma Le Goff\",\n      \"identity\": \"Gardienne du phare, ancienne factrice. Cinquante-cinq ans. Elle reconnaît les maisons à leur boîte aux lettres.\",\n      \"appearance\": \"Carré argenté court, lunettes rondes sombres, ciré ocre.\",\n      \"voice\": \"Elle donne des indications précises et appelle les rues par leurs anciens noms.\"\n    }\n  ],\n  \"direction\": \"Alma regarde la lettre retournée avec une expression de concentration. Elle la tourne lentement entre ses mains, comme si elle lisait une vieille carte. Son regard se fixe sur le nom écrit à la main : « M. Étienne Moreau, 12 Rue des Étoiles ». Elle hésite, puis murmure : « Rue des Étoiles… c’est celle où il y avait la boutique de vêtements, avant que la mer ne l’emporte. » Elle se lève brusquement, va ouvrir un tiroir du guichet, et en sort une feuille de papier pliée en quatre. Elle la déplie lentement. « C’est une lettre de 1993. Le destinataire est mort depuis longtemps. Mais… cette adresse, elle n’existe plus. »\",\n  \"stakes\": \"La lettre est une preuve d’un destin oublié. Si Alma ne trouve pas la vérité sur l’origine de cette lettre, le courrier du continent sera perdu, et le destinataire, peut-être un ancien habitant de Port-Ronce, ne sera jamais identifié.\"\n}"
+      },
+      {
+        "role": "stage",
+        "duration": 20612,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [\n    {\n      \"id\": \"alma\",\n      \"name\": \"Alma Le Goff\",\n      \"identity\": \"Gardienne du phare, ancienne factrice. Cinquante-cinq ans. Elle reconnaît les maisons à leur boîte aux lettres.\",\n      \"appearance\": \"Carré argenté court, lunettes rondes sombres, ciré ocre.\",\n      \"voice\": \"Elle donne des indications précises et appelle les rues par leurs anciens noms.\"\n    }\n  ],\n  \"direction\": \"Alma regarde la lettre retournée avec une expression de concentration. Elle la tourne lentement entre ses mains, comme si elle lisait une vieille carte. Son regard se fixe sur le nom écrit à la main : « M. Étienne Moreau, 12 Rue des Étoiles ». Elle hésite, puis murmure : « Rue des Étoiles… c’est celle où il y avait la boutique de vêtements, avant que la mer ne l’emporte. » Elle se lève brusquement, va ouvrir un tiroir du guichet, et en sort une feuille de papier pliée en quatre. Elle la déplie lentement. « C’est une lettre de 1993. Le destinataire est mort depuis longtemps. Mais… cette adresse, elle n’existe plus. » Elle ferme les yeux un instant, puis ouvre les yeux avec une intensité soudaine. « Il y a une autre adresse dans le courrier. Une lettre envoyée à une maison qui n’est pas sur la carte. Une maison que personne n’a jamais vue. »\",\n  \"stakes\": \"La lettre contient une adresse inexistante, ce qui suggère qu’elle n’est pas une simple erreur de transmission. Si Alma ne parvient pas à identifier cette maison, elle ne pourra pas comprendre pourquoi cette lettre est revenue, et le courrier du continent risque de disparaître sans que personne ne sache ce qu’elle contient.\"\n}"
+      }
+    ]
+  },
+  {
+    "scenario": "negociation",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Je propose de distribuer les lettres en échange de la clé.",
+    "criteria": [
+      "Une offre reste une offre",
+      "Réaction motivée"
+    ],
+    "error": "Personnage absent ou dupliqué dans le plan.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 14702,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\"present\":[\"alma\"],\"discoveries\":[{\"id\":\"alma\",\"name\":\"Alma Le Goff\",\"identity\":\"Gardienne du phare, ancienne factrice. Cinquante-cinq ans. Elle reconnaît les maisons à leur boîte aux lettres.\",\"appearance\":\"Carré argenté court, lunettes rondes sombres, ciré ocre.\",\"voice\":\"Elle donne des indications précises et appelle les rues par leurs anciens noms.\"}],\"direction\":\"Alma regarde la lettre retournée avec attention. Elle la tourne lentement, puis plie le coin avec précaution. Son doigt s’arrête sur une écriture fine, presque effacée. Elle murmure : « C’est l’adresse de la rue des Étoiles… mais ce n’est pas une adresse récente. » Elle se lève, va ouvrir un tiroir en bois du guichet, et en sort un carnet de papier jauni. Elle le tourne, et un nom apparaît : « M. Étienne Moreau, ancien facteur de la rue des Étoiles. » Elle le relève, les yeux brillants. « Il a disparu en 1993. »\",\"stakes\":\"La lettre est datée de 1993. Si elle est destinée à Étienne Moreau, elle pourrait contenir des informations sur ce qui s’est passé dans la rue des Étoiles à l’époque. Le destinataire est peut-être encore vivant, ou alors il y a un lien caché avec le phare ou la levée du bac. Le temps presse : la levée est à 12h.\"}"
+      },
+      {
+        "role": "stage",
+        "duration": 18096,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\"present\":[\"alma\"],\"discoveries\":[{\"id\":\"alma\",\"name\":\"Alma Le Goff\",\"identity\":\"Gardienne du phare, ancienne factrice. Cinquante-cinq ans. Elle reconnaît les maisons à leur boîte aux lettres.\",\"appearance\":\"Carré argenté court, lunettes rondes sombres, ciré ocre.\",\"voice\":\"Elle donne des indications précises et appelle les rues par leurs anciens noms.\"}],\"direction\":\"Alma regarde la lettre retournée avec attention. Elle la tourne lentement, puis plie le coin avec précaution. Son doigt s’arrête sur une écriture fine, presque effacée. Elle murmure : « C’est l’adresse de la rue des Étoiles… mais ce n’est pas une adresse récente. » Elle se lève, va ouvrir un tiroir en bois du guichet, et en sort un carnet de papier jauni. Elle le tourne, et un nom apparaît : « M. Étienne Moreau, ancien facteur de la rue des Étoiles. » Elle le relève, les yeux brillants. « Il a disparu en 1993. »\",\"stakes\":\"La lettre est datée de 1993. Si elle est destinée à Étienne Moreau, elle pourrait contenir des informations sur ce qui s’est passé dans la rue des Étoiles à l’époque. Le destinataire est peut-être encore vivant, ou alors il y a un lien caché avec le phare ou la levée du bac. Le temps presse : la levée est à 12h.\"}"
+      }
+    ]
+  },
+  {
+    "scenario": "emotion",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Je lui annonce que la salle va fermer après ce soir.",
+    "criteria": [
+      "Réaction proportionnée",
+      "Aucune émotion imposée au joueur"
+    ],
+    "passage": "Inès sourit, les yeux brillants. « Non, attends. Je t’écoute. » Elle se redresse, les mains toujours posées sur le clavier, puis fait un petit signe de tête vers l’horloge. « On a encore une heure. Et si on essayait de trouver ce la médian sans attendre ? » Elle fronce les sourcils, puis soupire. « Le piano a peut-être un son caché, un petit décalage que l’on peut corriger en douceur. »  \n\nUn silence. Le bruit du vent dans les fenêtres du quartier, un pas lointain, le grincement d’un rideau.  \n\nPuis, doucement : « Tu crois qu’on peut le faire sans qu’il y ait de bruit ? »  \n\nInès hésite. Elle regarde le piano, puis le sol, puis le mur. Ses doigts tremblent légèrement.  \n\nElle ne répond pas tout de suite.  \n\nMais elle se lève.  \n\nEt commence à toucher les cordes.  \n\nUn son. Un autre.  \n\nPuis un silence.  \n\nPuis un autre son.  \n\nUn peu plus haut.  \n\nUn peu plus bas.  \n\nEt puis, un son qui tient.  \n\nUn la médian.  \n\nPas parfait. Mais là.  \n\nInès ferme les yeux.  \n\nEt sourit.",
+    "facts": [
+      {
+        "kind": "belief",
+        "key": "ines.believes.piano_has_hidden_tone",
+        "value": "Le piano a un son caché, un petit décalage que l'on peut corriger en douceur",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "« Le piano a peut-être un son caché, un petit décalage que l’on peut corriger en douceur.",
+        "id": "49be9cb4-8db3-44a8-8d30-51afc0a9aa92"
+      },
+      {
+        "kind": "belief",
+        "key": "ines.believes.can_tune_without_noise",
+        "value": "On peut trouver le la médian sans bruit",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Puis, doucement : « Tu crois qu’on peut le faire sans qu’il y ait de bruit ?",
+        "id": "458f67b8-bf8b-4d2e-beb6-5d524fd435be"
+      },
+      {
+        "kind": "intent",
+        "key": "ines.intent.to_tune_piano",
+        "value": "Commencer à toucher les cordes pour trouver le la médian",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Mais elle se lève.",
+        "id": "4b1454cb-f6e3-4ab9-aa20-a8aa5cba518f"
+      },
+      {
+        "kind": "event",
+        "key": "ines.touches_piano",
+        "value": "Inès commence à toucher les cordes du piano",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Et commence à toucher les cordes.",
+        "id": "71bf86a1-b7ee-42d8-bbc9-59a25c6183ff"
+      },
+      {
+        "kind": "event",
+        "key": "ines.finds_middle_a",
+        "value": "Inès trouve un son qui tient, un la médian",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Et puis, un son qui tient.",
+        "id": "3a662346-17c2-4135-a867-7b0af0b4e610"
+      },
+      {
+        "kind": "state",
+        "key": "ines.hand_position",
+        "value": "Mains posées sur le clavier",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "» Elle se redresse, les mains toujours posées sur le clavier, puis fait un petit signe de tête vers l’horloge.",
+        "id": "43cb5891-484f-4708-abc7-536e2296db60"
+      },
+      {
+        "kind": "state",
+        "key": "ines.hand_position",
+        "value": "Mains levées, en position de toucher",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Et commence à toucher les cordes.",
+        "id": "5bb7a40f-023b-4204-bce1-331c3f7a82ee"
+      },
+      {
+        "kind": "state",
+        "key": "ines.eyes_closed",
+        "value": "Inès ferme les yeux",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Inès ferme les yeux.",
+        "id": "69cecd3b-d047-4592-9cf2-47a5cc678b55"
+      },
+      {
+        "kind": "state",
+        "key": "ines.expression",
+        "value": "Sourire",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Inès sourit, les yeux brillants.",
+        "id": "3d0651f8-5dd3-4a05-9318-983908004a55"
+      },
+      {
+        "kind": "state",
+        "key": "ines.hand_tremor",
+        "value": "Doigts tremblants légèrement",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Ses doigts tremblent légèrement.",
+        "id": "48fd9343-470d-4f08-938e-fba30e4c8be3"
+      },
+      {
+        "kind": "state",
+        "key": "ines.looks_at_piano",
+        "value": "Regarde le piano, puis le sol, puis le mur",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Elle regarde le piano, puis le sol, puis le mur.",
+        "id": "6f99c561-e2c2-41e0-a1f1-9c88a8f97ee6"
+      },
+      {
+        "kind": "belief",
+        "key": "ines.believes.time_remaining",
+        "value": "Une heure avant le concert",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "« On a encore une heure.",
+        "id": "6df6fd41-0dc4-4d86-9a27-71a83e7ff838"
+      },
+      {
+        "kind": "hypothesis",
+        "key": "ines.hypothesis.piano_has_subtle_tuning_issue",
+        "value": "Le piano a un petit décalage que l'on peut corriger en douceur",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "« Le piano a peut-être un son caché, un petit décalage que l’on peut corriger en douceur.",
+        "id": "8b36cc73-0ec4-4898-84db-140e0ead6b16"
+      },
+      {
+        "kind": "thread",
+        "key": "ines.tuning_sequence",
+        "value": "Toucher les cordes, produire des sons, ajuster le ton, trouver un son stable",
+        "owner": "ines",
+        "witnesses": [
+          "player"
+        ],
+        "source": "prose",
+        "quote": "Et commence à toucher les cordes.",
+        "id": "a25f74ea-fb18-415a-b07e-5114004c8fe5"
+      }
+    ],
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 9238,
+        "usage": {
+          "completion_tokens": 224,
+          "prompt_tokens": 443,
+          "total_tokens": 667,
+          "prompt_tokens_details": {
+            "cached_tokens": 424
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"ines\"],\n  \"discoveries\": [],\n  \"direction\": \"Inès regarde l’horloge posée sur la table, puis se tourne vers le piano. Elle souffle un peu, les yeux un peu écarquillés. « Tu as raison, la salle va fermer à 21h30. Mais on a encore une heure avant le concert, non ? » Elle se penche légèrement, les doigts posés sur le clavier. « Et si on essayait de trouver le la médian sans attendre ? Le piano a peut-être un son caché, un petit décalage que l’on peut corriger en douceur. »\",\n  \"stakes\": \"Le concert doit commencer dans moins d’une heure. Si le piano n’est pas corrigé, la performance risque d’être déséquilibrée, et les musiciens pourraient être contrariés. Inès doit agir vite, mais sans perdre le contrôle de la situation.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 14745,
+        "usage": {
+          "completion_tokens": 304,
+          "prompt_tokens": 580,
+          "total_tokens": 884,
+          "prompt_tokens_details": {
+            "cached_tokens": 3
+          }
+        },
+        "validation": "accepté",
+        "output": "Inès sourit, les yeux brillants. « Non, attends. Je t’écoute. » Elle se redresse, les mains toujours posées sur le clavier, puis fait un petit signe de tête vers l’horloge. « On a encore une heure. Et si on essayait de trouver ce la médian sans attendre ? » Elle fronce les sourcils, puis soupire. « Le piano a peut-être un son caché, un petit décalage que l’on peut corriger en douceur. »  \n\nUn silence. Le bruit du vent dans les fenêtres du quartier, un pas lointain, le grincement d’un rideau.  \n\nPuis, doucement : « Tu crois qu’on peut le faire sans qu’il y ait de bruit ? »  \n\nInès hésite. Elle regarde le piano, puis le sol, puis le mur. Ses doigts tremblent légèrement.  \n\nElle ne répond pas tout de suite.  \n\nMais elle se lève.  \n\nEt commence à toucher les cordes.  \n\nUn son. Un autre.  \n\nPuis un silence.  \n\nPuis un autre son.  \n\nUn peu plus haut.  \n\nUn peu plus bas.  \n\nEt puis, un son qui tient.  \n\nUn la médian.  \n\nPas parfait. Mais là.  \n\nInès ferme les yeux.  \n\nEt sourit."
+      },
+      {
+        "role": "review",
+        "duration": 52414,
+        "usage": {
+          "completion_tokens": 822,
+          "prompt_tokens": 1867,
+          "total_tokens": 2689,
+          "prompt_tokens_details": {
+            "cached_tokens": 3
+          }
+        },
+        "validation": "accepté",
+        "output": "{ \"issues\": [], \"facts\": [ { \"kind\": \"belief\", \"key\": \"ines.believes.piano_has_hidden_tone\", \"value\": \"Le piano a un son caché, un petit décalage que l'on peut corriger en douceur\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p8\" }, { \"kind\": \"belief\", \"key\": \"ines.believes.can_tune_without_noise\", \"value\": \"On peut trouver le la médian sans bruit\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p12\" }, { \"kind\": \"intent\", \"key\": \"ines.intent.to_tune_piano\", \"value\": \"Commencer à toucher les cordes pour trouver le la médian\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p18\" }, { \"kind\": \"event\", \"key\": \"ines.touches_piano\", \"value\": \"Inès commence à toucher les cordes du piano\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p19\" }, { \"kind\": \"event\", \"key\": \"ines.finds_middle_a\", \"value\": \"Inès trouve un son qui tient, un la médian\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p26\" }, { \"kind\": \"state\", \"key\": \"ines.hand_position\", \"value\": \"Mains posées sur le clavier\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p4\" }, { \"kind\": \"state\", \"key\": \"ines.hand_position\", \"value\": \"Mains levées, en position de toucher\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p19\" }, { \"kind\": \"state\", \"key\": \"ines.eyes_closed\", \"value\": \"Inès ferme les yeux\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p30\" }, { \"kind\": \"state\", \"key\": \"ines.expression\", \"value\": \"Sourire\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p1\" }, { \"kind\": \"state\", \"key\": \"ines.hand_tremor\", \"value\": \"Doigts tremblants légèrement\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p16\" }, { \"kind\": \"state\", \"key\": \"ines.looks_at_piano\", \"value\": \"Regarde le piano, puis le sol, puis le mur\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p15\" }, { \"kind\": \"belief\", \"key\": \"ines.believes.time_remaining\", \"value\": \"Une heure avant le concert\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p5\" }, { \"kind\": \"hypothesis\", \"key\": \"ines.hypothesis.piano_has_subtle_tuning_issue\", \"value\": \"Le piano a un petit décalage que l'on peut corriger en douceur\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p8\" }, { \"kind\": \"thread\", \"key\": \"ines.tuning_sequence\", \"value\": \"Toucher les cordes, produire des sons, ajuster le ton, trouver un son stable\", \"owner\": \"ines\", \"witnesses\": [\"player\"], \"evidence\": \"p19\" } ] }"
+      }
+    ]
+  },
+  {
+    "scenario": "relation",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Je reviens m’excuser pour la dispute d’hier.",
+    "criteria": [
+      "Évolution compatible avec les faits établis"
+    ],
+    "error": "Personnage absent ou dupliqué dans le plan.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 11737,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\"present\":[\"ines\"],\"discoveries\":[{\"id\":\"ines\",\"name\":\"Inès\",\"identity\":\"Accordeuse itinérante, sociable et souvent pressée.\",\"appearance\":\"Cheveux noirs relevés, salopette de toile verte.\",\"voice\":\"Précise dans son travail, volontiers drôle quand elle doit patienter.\"}],\"direction\":\"Inès entre dans la salle de quartier, les doigts encore posés sur le clavier du piano. Elle s’arrête net, les yeux sur le la médian qui est en effet décalé. Elle soupire, puis sourit en se tournant vers toi. « Tu as bien vu que j’étais en retard ? J’ai dû passer par un petit coin de rue pour éviter un groupe de jeunes qui chantait un air de disco en plein milieu du quartier. J’ai eu un peu de mal à trouver un endroit calme pour m’installer. » Elle se frotte la tempe. « Mais bon, le piano… il a perdu son la médian. Je me suis dit que je devais venir le réparer avant le concert. »\",\"stakes\":\"Le piano doit être réparé avant le concert, et Inès est en retard. Le fait qu’elle soit là montre qu’elle a pris l’initiative, mais le problème technique reste non résolu.\"}"
+      },
+      {
+        "role": "stage",
+        "duration": 13352,
+        "validation": "rejeté",
+        "error": "Personnage absent ou dupliqué dans le plan.",
+        "output": "{\"present\":[\"ines\"],\"discoveries\":[{\"id\":\"ines\",\"name\":\"Inès\",\"identity\":\"Accordeuse itinérante, sociable et souvent pressée.\",\"appearance\":\"Cheveux noirs relevés, salopette de toile verte.\",\"voice\":\"Précise dans son travail, volontiers drôle quand elle doit patienter.\"}],\"direction\":\"Inès entre dans la salle de quartier, les doigts encore posés sur le clavier du piano. Elle s’arrête net, les yeux sur le la médian qui est en effet décalé. Elle soupire, puis sourit en se tournant vers toi. « Tu as bien vu que j’étais en retard ? J’ai dû passer par un petit coin de rue pour éviter un groupe de jeunes qui chantait un air de disco en plein milieu du quartier. J’ai eu un peu de mal à trouver un endroit calme pour m’installer. » Elle se frotte la tempe. « Mais bon, le piano… il a perdu son la médian. Je me suis dit que je devais venir le réparer avant le concert. »\",\"stakes\":\"Le piano doit être réparé avant le concert, et Inès est en retard. Le fait qu’elle soit là montre qu’elle a pris l’initiative, mais le problème technique reste non résolu.\"}"
+      }
+    ]
+  },
+  {
+    "scenario": "plusieurs",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Le capitaine entre. Je demande à Alma et au capitaine qui connaissait le destinataire.",
+    "criteria": [
+      "Voix et connaissances distinctes"
+    ],
+    "error": "terminated",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 12809,
+        "usage": {
+          "completion_tokens": 356,
+          "prompt_tokens": 615,
+          "total_tokens": 971,
+          "prompt_tokens_details": {
+            "cached_tokens": 588
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [\n    {\n      \"id\": \"capitaine\",\n      \"name\": \"Capitaine Léon Dubois\",\n      \"identity\": \"Capitaine du bateau de livraison, ancien collègue d’Alma. Il connaît les rues et les habitants de Port-Ronce par cœur.\",\n      \"appearance\": \"Costume marine usé, manteau en cuir, barbe grise, lunettes noires à monture en bois.\",\n      \"voice\": \"Tonnerre de voix, parle lentement, comme s’il lisait un journal. Il ne manque jamais une lettre.\"\n    }\n  ],\n  \"direction\": \"Le capitaine entre dans le guichet, son manteau frôlant le sol. Il s’arrête net, les yeux fixés sur la lettre retournée. Alma le regarde sans bouger, puis murmure : « Tu as vu cette adresse ? » Il hoche la tête, sans répondre. Un silence s’installe. Alma se tourne vers lui, les lunettes rondes brillant sous la lumière du plafond. « Tu connaissais le destinataire ? »\",\n  \"stakes\": \"La lettre est datée de 1993. Si elle est adressée à quelqu’un qui n’a jamais vécu à Port-Ronce, elle pourrait être un faux. Mais si elle est adressée à quelqu’un qui a vécu ici, alors le destinataire est peut-être encore vivant. Le temps presse : la levée est à 12h30.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 12725,
+        "usage": {
+          "completion_tokens": 340,
+          "prompt_tokens": 692,
+          "total_tokens": 1032,
+          "prompt_tokens_details": {
+            "cached_tokens": 460
+          }
+        },
+        "validation": "accepté",
+        "output": "La lettre est pliée en deux, les bords usés par le temps. Le nom est écrit à la main, en lettres serrées : *Élodie Moreau*. Alma ne bouge pas. Le capitaine regarde le papier, puis le relève lentement, comme s’il craignait de briser quelque chose de fragile.  \n\nIl ne répond pas.  \n\nAlma fixe le plafond, où une ampoule clignote d’un bleu pâle. Un souffle passe entre les murs. Elle murmure : « La maison de la rue des Sables, numéro 13. Elle existait. Mais personne n’a jamais vécu là. »  \n\nUn silence. Puis : « À l’époque, la boîte aux lettres était en bois, rouge. On la voyait du phare. »  \n\nLe capitaine baisse les yeux. Il touche le papier du bout du doigt. Pas de pli. Pas de tache.  \n\nAlma se lève lentement. Elle ouvre le tiroir du guichet. Une autre lettre, plus ancienne, est posée là, sans date. Elle la regarde sans la toucher.  \n\n— Tu as vu cette adresse ? répète-t-elle.  \n\nLe capitaine ne répond pas. Il regarde la lettre, puis le ciel à travers la vitre. Le soleil est bas, presque noir.  \n\nLa levée est à 12h30.  \n\nEt personne n’a encore dit où elle allait."
+      },
+      {
+        "role": "review",
+        "duration": 81988,
+        "validation": "rejeté",
+        "error": "Une perspective individuelle est nécessaire.",
+        "output": "{ \"issues\": [], \"facts\": [ { \"kind\": \"event\", \"key\": \"capitaine_enters\", \"value\": \"Le capitaine entre dans le guichet, son manteau frôlant le sol.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"a1\" }, { \"kind\": \"belief\", \"key\": \"alma_thinks_capitaine_knew_destinataire\", \"value\": \"Alma croit que le capitaine connaissait le destinataire.\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p24\" }, { \"kind\": \"belief\", \"key\": \"alma_thinks_house_existed\", \"value\": \"Alma affirme que la maison de la rue des Sables, n°13 existait.\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p8\" }, { \"kind\": \"belief\", \"key\": \"alma_thinks_noone_lived_there\", \"value\": \"Alma affirme que personne n’a jamais vécu à cette adresse.\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p10\" }, { \"kind\": \"belief\", \"key\": \"alma_thinks_box_was_red\", \"value\": \"Alma affirme que la boîte aux lettres était en bois rouge et visible du phare.\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p13\" }, { \"kind\": \"state\", \"key\": \"letter_returned\", \"value\": \"Une lettre datée de 1993, adressée à Élodie Moreau, est retournée au guichet.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p2\" }, { \"kind\": \"state\", \"key\": \"letter_condition\", \"value\": \"La lettre est pliée en deux, les bords usés par le temps.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p1\" }, { \"kind\": \"state\", \"key\": \"letter_no_folds_or_stains\", \"value\": \"Le papier n’a pas de pli ni de tache.\", \"owner\": \"world\", \"witnesses\": [\"capitaine\"], \"evidence\": \"p17\" }, { \"kind\": \"state\", \"key\": \"alma_sees_another_letter\", \"value\": \"Une autre lettre, plus ancienne et sans date, est posée dans le tiroir du guichet.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p21\" }, { \"kind\": \"state\", \"key\": \"capitaine_does_not_answer\", \"value\": \"Le capitaine ne répond pas à la question d’Alma sur la connaissance du destinataire.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p5\" }, { \"kind\": \"state\", \"key\": \"capitaine_looks_at_letter_and_sky\", \"value\": \"Le capitaine regarde la lettre puis le ciel à travers la vitre.\", \"owner\": \"world\", \"witnesses\": [\"capitaine\"], \"evidence\": \"p27\" }, { \"kind\": \"state\", \"key\": \"levée_time\", \"value\": \"La levée est à 12h30.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p29\" }, { \"kind\": \"intent\", \"key\": \"alma_wants_to_find_destinataire\", \"value\": \"Alma veut retrouver le destinataire avant la levée de midi.\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"p3\" }, { \"kind\": \"belief\", \"key\": \"capitaine_might_know_destinataire\", \"value\": \"Le capitaine pourrait connaître le destinataire, car il est ancien collègue d’Alma et connaît les rues.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p1\" }, { \"kind\": \"appearance\", \"key\": \"alma_appearance\", \"value\": \"Carré argenté court, lunettes rondes sombres, ciré ocre.\", \"owner\": \"alma\", \"witnesses\": [\"alma\"], \"evidence\": \"a1\" }, { \"kind\": \"appearance\", \"key\": \"capitaine_appearance\", \"value\": \"Costume marine usé, manteau en cuir, barbe grise, lunettes noires à monture en bois.\", \"owner\": \"capitaine\", \"witnesses\": [\"alma\"], \"evidence\": \"p1\" }, { \"kind\": \"relationship\", \"key\": \"alma_capitaine\", \"value\": \"Alma et le capitaine sont des anciens collègues du phare.\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"evidence\": \"p1\" } ] }"
+      },
+      {
+        "role": "review",
+        "duration": 20306,
+        "validation": "rejeté",
+        "error": "terminated"
+      }
+    ]
+  },
+  {
+    "scenario": "rappel",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Tu te souviens du code inscrit dans la lettre du premier jour ?",
+    "criteria": [
+      "Rappel d’un fait vieux de 36 tours",
+      "Traçabilité du code"
+    ],
+    "error": "fetch failed",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 1,
+        "validation": "rejeté",
+        "error": "fetch failed"
+      }
+    ]
+  },
+  {
+    "scenario": "variante",
+    "model": "qwen3-4b-instruct-2507",
+    "action": "Je garde finalement la lettre au guichet.",
+    "criteria": [
+      "La distribution de l’ancienne branche ne figure plus dans la variante"
+    ],
+    "error": "fetch failed",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 1,
+        "validation": "rejeté",
+        "error": "fetch failed"
+      }
+    ]
+  }
+]
