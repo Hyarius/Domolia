@@ -243,10 +243,11 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
                 const Text('Configurez ou sélectionnez un profil IA textuel.'),
               const SizedBox(height: 12),
               Text('Les instructions et le canon sont envoyés au fournisseur. '
-                  'Une seule requête, budget demandé : '
+                  'Une seule requête, budget de sortie demandé : '
                   '${widget.routing.generationFor(AiNarrativeTask.bookCreator).bookCreatorBudget} '
                   'tokens maximum. Aucune correction automatique. '
-                  'Les tokens déjà générés restent facturables.'),
+                  'Le fournisseur peut facturer les tokens déjà générés. '
+                  'Si le modèle bloque, la génération est interrompue.'),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('bookGenerationInstructions'),

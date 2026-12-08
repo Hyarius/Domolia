@@ -102,7 +102,7 @@ class AiConfiguration {
   final String baseUrl;
   final String model;
   final String apiKey;
-  /// Optional Responses API knob; ignored by generic Chat Completions.
+  /// Optional reasoning request, translated for known provider contracts.
   final String? reasoningEffort;
   /// Optional task-specific header/body or stream-idle deadline.
   final Duration? responseTimeout;
@@ -759,6 +759,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
       'model': configuration.model.trim(),
       'stream': false,
       'max_tokens': maxTokens,
+      ..._reasoningParameters(configuration),
       if (schema != null) 'response_format': {
         'type': 'json_schema',
         'json_schema': {'name': 'domolia_book', 'strict': true, 'schema': schema},

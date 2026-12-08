@@ -650,6 +650,14 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
         }),
         Builder(builder: (context) {
           final generation = routing.generationFor(task);
+          final effectiveTokens = task == AiNarrativeTask.bookCreator
+              ? generation.bookCreatorBudget : generation.maxOutputTokens;
+          final choices = <int>{
+            ...AiTaskGenerationSettings.tokenChoices.where((tokens) =>
+                task != AiNarrativeTask.bookCreator ||
+                tokens <= AiTaskGenerationSettings.bookCreatorTokenLimit),
+            effectiveTokens,
+          }.toList()..sort();
           final preset = switch (task) {
             AiNarrativeTask.narrator => 'low',
             AiNarrativeTask.jsonifier => 'none',
@@ -672,12 +680,14 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
               const SizedBox(height: DomoliaSpacing.field),
               DropdownButtonFormField<int>(
                 key: ValueKey('aiTaskTokens-${task.name}-${generation.maxOutputTokens}'),
-                initialValue: generation.maxOutputTokens,
+                initialValue: effectiveTokens,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Budget maximal de sortie (tokens)'),
+                decoration: InputDecoration(
+                  labelText: 'Budget maximal de sortie (tokens)',
+                  helperText: task == AiNarrativeTask.bookCreator
+                      ? 'Plafond de sécurité : 8192 tokens par création.' : null),
                 items: [
-                  for (final tokens in AiTaskGenerationSettings.tokenChoices)
+                  for (final tokens in choices)
                     DropdownMenuItem(value: tokens,
                       child: Text('$tokens tokens')),
                 ],
@@ -696,8 +706,10 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
                 initialValue: generation.reasoningEffort,
                 isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: 'Effort de raisonnement (ChatGPT)',
-                  helperText: 'Auto : Luna = $preset ; autres modèles = défaut fournisseur.',
+                  labelText: 'Effort de raisonnement',
+                  helperText: task == AiNarrativeTask.bookCreator
+                      ? 'Auto : raisonnement désactivé si le fournisseur le permet.'
+                      : 'Auto : Luna = $preset ; autres modèles = défaut fournisseur.',
                 ),
                 items: [
                   for (final effort in AiTaskGenerationSettings.reasoningChoices)

@@ -22,3 +22,7 @@ Base : dernière révision Flutter V1, 7b63e7e3579d. Cette branche préserve ses
 - Exécuter flutter analyze, flutter test et la compilation Android signée ; effectuer une vérification réelle sur téléphone avec une clé fournie par le propriétaire.
 
 Aucune clé réelle ni secret ajouté. Ne pas fusionner avant validation.
+
+## Limites de création de Livres
+
+Un clic déclenche une seule requête (sans réparation automatique). Le budget demandé est plafonné à 8192 tokens, y compris pour un ancien réglage. Le transport surveille le raisonnement (2048 caractères ou 512 fragments), le premier texte (45 secondes) et la durée totale (120 secondes) et annule la connexion HTTP. OpenRouter reçoit une demande de désactivation du raisonnement en mode automatique ; aucun paramètre non documenté n’est envoyé aux autres fournisseurs génériques. La limite locale en caractères ne constitue pas un compteur de tokens. ChatGPT via abonnement ne prend pas en charge le champ de budget de sortie ; les garde-fous locaux s’appliquent. Un brouillon invalide n’est jamais sauvegardé ni relancé sans action du joueur. Les coûts déjà engagés en amont restent facturables.

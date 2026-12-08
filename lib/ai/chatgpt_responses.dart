@@ -65,15 +65,21 @@ class ChatGptResponsesProvider
         case 'response.output_text.delta':
           final text = event['delta'];
           if (text is String && text.isNotEmpty) {
+            configuration.generationGuard?.content(text);
             length += text.length;
             if (length > 131072) {
               throw const AiProviderException('Réponse ChatGPT trop longue.');
             }
             yield AiStreamChunk(text: text);
           }
+        case 'response.reasoning_text.delta':
+        case 'response.reasoning_summary_text.delta':
+          final reasoning = event['delta'];
+          if (reasoning is String) configuration.generationGuard?.reasoning(reasoning);
         case 'response.completed':
           final usage = _usage(event);
           if (usage != null) {
+            configuration.generationGuard?.usage(usage['output_tokens'] as int?);
             yield AiStreamChunk(
               promptTokens: usage['input_tokens'] as int?,
               completionTokens: usage['output_tokens'] as int?,
@@ -252,7 +258,10 @@ class ChatGptResponsesProvider
     if (input.isEmpty) {
       throw const AiProviderException('Contexte IA vide.');
     }
-    final request = http.Request('POST', _responses)
+    final guard = configuration.generationGuard;
+    guard?.check();
+    final request = http.AbortableRequest('POST', _responses,
+        abortTrigger: guard?.abortTrigger)
       ..followRedirects = false
       ..headers['Authorization'] = 'Bearer ${configuration.apiKey}'
       ..headers['Content-Type'] = 'application/json'
@@ -282,11 +291,16 @@ class ChatGptResponsesProvider
       response = await _client.send(request).timeout(
         configuration.responseTimeout ?? const Duration(seconds: 25));
       exchange.statusCode = response.statusCode;
+      guard?.check();
+    } on AiProviderException {
+      rethrow;
     } on TimeoutException {
+      guard?.check();
       throw AiProviderException(
         'ChatGPT ne répond pas sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s.',
         kind: AiProviderErrorKind.timeout);
     } catch (_) {
+      guard?.check();
       throw const AiProviderException('Connexion à ChatGPT impossible.');
     }
     if (response.statusCode != 200) {
@@ -323,6 +337,7 @@ class ChatGptResponsesProvider
           }).transform(utf8.decoder)
             .transform(const LineSplitter())
             .timeout(configuration.responseTimeout ?? const Duration(seconds: 90))) {
+        guard?.check();
         if (!line.startsWith('data:')) continue;
         final data = line.substring(5).trim();
         if (data.isEmpty || data == '[DONE]') continue;
@@ -357,14 +372,17 @@ class ChatGptResponsesProvider
         if (eventType == 'response.completed') completed = true;
         yield body;
       }
+      guard?.check();
       if (!completed) {
         throw const AiProviderException('Le flux ChatGPT s’est interrompu.');
       }
     } on AiProviderException {
       rethrow;
     } on TimeoutException {
+      guard?.check();
       throw const AiProviderException('ChatGPT ne répond pas à temps.');
     } catch (_) {
+      guard?.check();
       throw const AiProviderException('Flux ChatGPT interrompu.');
     }
   }

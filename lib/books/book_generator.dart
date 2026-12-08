@@ -119,8 +119,8 @@ class BookGenerator {
       rethrow;
     } on FormatException catch (failure) {
       finish(error: 'Livre invalide. Aucune correction automatique.');
-      throw FormatException('Format invalide : ' + failure.message +
-          '. Aucun nouvel appel automatique.');
+      throw FormatException('Format invalide : ${failure.message}. '
+          'Aucun nouvel appel automatique.');
     } catch (_) {
       finish(error: 'Échange IA interrompu.', wasCancelled: cancelled?.call() == true);
       rethrow;

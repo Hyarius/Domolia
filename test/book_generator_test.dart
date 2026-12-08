@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:domolia/ai/ai_provider.dart';
@@ -42,6 +43,28 @@ class FakeProvider implements AiChatProvider {
     configurations.add(configuration);
     onComplete?.call();
     return responses.removeAt(0);
+  }
+}
+
+class _HangingClient extends http.BaseClient {
+  final started = Completer<void>();
+  final aborted = Completer<void>();
+  final stream = StreamController<List<int>>();
+  int requests = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests++;
+    if (request is! http.AbortableRequest || request.abortTrigger == null) {
+      throw StateError('A cancellable request is required');
+    }
+    unawaited(request.abortTrigger!.then((_) {
+      if (!aborted.isCompleted) aborted.complete();
+      unawaited(stream.close());
+    }));
+    started.complete();
+    return http.StreamedResponse(stream.stream, 200,
+      headers: {'content-type': 'text/event-stream; charset=utf-8'});
   }
 }
 
@@ -247,6 +270,39 @@ void main() {
       settings: settings,
     );
     expect(book.title, source.title);
+  });
+
+  test('First text deadline aborts an open HTTP connection', () async {
+    final client = _HangingClient();
+    final guard = AiGenerationGuard(maxTokens: 8192,
+      firstTextTimeout: const Duration(milliseconds: 40));
+    final generation = BookGenerator(OpenAiCompatibleChatProvider(client: client))
+        .generate(instructions: 'Create', configuration: config,
+          settings: settings, generationGuard: guard);
+    final checked = expectLater(generation, throwsA(isA<AiProviderException>()
+        .having((e) => e.userMessage, 'message', contains('aucun texte'))));
+    await client.started.future;
+    client.stream.add(utf8.encode(
+      'data: {"choices":[{"delta":{"reasoning":"thinking"}}]}\n\n'));
+    await client.aborted.future.timeout(const Duration(seconds: 2));
+    await checked;
+    expect(client.requests, 1);
+  });
+
+  test('Manual cancellation aborts the HTTP request and never retries', () async {
+    final client = _HangingClient();
+    final guard = AiGenerationGuard(maxTokens: 8192);
+    var cancelled = false;
+    final generation = BookGenerator(OpenAiCompatibleChatProvider(client: client))
+        .generate(instructions: 'Create', configuration: config,
+          settings: settings, generationGuard: guard, cancelled: () => cancelled);
+    final checked = expectLater(generation, throwsA(isA<BookGenerationCancelled>()));
+    await client.started.future;
+    cancelled = true;
+    guard.abort('Annulé');
+    await client.aborted.future.timeout(const Duration(seconds: 2));
+    await checked;
+    expect(client.requests, 1);
   });
 
   test('Book Creator routing persists independently of narrative tasks', () async {
