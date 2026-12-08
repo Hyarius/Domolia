@@ -394,8 +394,20 @@ void main() {
     expect(find.byKey(const ValueKey('booksGrid')), findsOneWidget);
     expect(find.text('Livre A'), findsWidgets);
     expect(find.text('Livre B'), findsWidgets);
-    await tester.tap(find.byTooltip('Ouvrir Livre A'));
+    final open = find.byTooltip('Ouvrir Livre A');
+    await tester.ensureVisible(open);
+    await tester.tap(open);
     expect(opened!.title, 'Livre A');
+    await tester.enterText(find.byKey(const ValueKey('booksSearch')), 'Livre B');
+    await tester.pumpAndSettle();
+    expect(find.text('Livre A'), findsNothing);
+    expect(find.text('Livre B'), findsWidgets);
+    await tester.enterText(find.byKey(const ValueKey('booksSearch')), 'Introuvable');
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun livre ne correspond à la recherche.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Effacer la recherche'));
+    await tester.pumpAndSettle();
+    expect(find.text('Livre A'), findsWidgets);
   });
 
   testWidgets('AI creation refines an unsaved draft, then saves only on apply',

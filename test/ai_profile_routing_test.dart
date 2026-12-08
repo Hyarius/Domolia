@@ -126,11 +126,14 @@ void main() {
     await controller.save(defaultAiBaseUrl, 'model-B', '');
     expect(controller.selectedProfile.toolCallingCompatibility,
         AiToolCallingCompatibility.unknown);
+    expect(controller.selectedProfile.apiKey, 'secret-key');
     await controller.setToolCallingCompatibility(AiToolCallingCompatibility.supported);
     await controller.save('https://different.example/v1', 'model-B', '');
     expect(controller.selectedProfile.toolCallingCompatibility,
         AiToolCallingCompatibility.unknown);
-    expect(controller.selectedProfile.apiKey, 'secret-key');
+    expect(controller.selectedProfile.apiKey, isEmpty);
+    await controller.save('https://different.example/v1', 'model-B', 'new-key');
+    expect(controller.selectedProfile.apiKey, 'new-key');
   });
 
   test('Existing named configuration is CustomAI by default', () async {

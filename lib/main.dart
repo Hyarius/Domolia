@@ -1041,7 +1041,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: DomoliaColors.surface,
                       borderRadius: BorderRadius.circular(20),
@@ -1049,17 +1049,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                     child: Row(children: [
                     Image.asset('assets/images/domolia_emblem.png',
-                      width: 64, height: 64, semanticLabel: 'Emblème Domolia'),
-                    const SizedBox(width: 16),
+                      width: 48, height: 48, semanticLabel: 'Emblème Domolia'),
+                    const SizedBox(width: 10),
                     const Expanded(child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Bienvenue dans Domolia', style: TextStyle(
                           color: DomoliaColors.goldLight,
-                          fontSize: 23, fontWeight: FontWeight.bold)),
+                          fontSize: 20, fontWeight: FontWeight.bold)),
                         SizedBox(height: 4),
                         Text('Votre prochaine aventure commence ici.',
-                          style: TextStyle(color: DomoliaColors.cream)),
+                          style: TextStyle(color: DomoliaColors.cream, fontSize: 13)),
                       ],
                     )),
                   ])),

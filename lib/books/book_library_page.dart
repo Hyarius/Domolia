@@ -193,7 +193,7 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                         label: const Text('Importer JSON'),
                       ),
                     ]),
-                    if (allBooks.length > 1) ...[
+                    if (allBooks.length > 1 || _search.text.isNotEmpty) ...[
                       const SizedBox(height: DomoliaSpacing.field),
                       Row(children: [
                         Expanded(child: TextField(
@@ -293,7 +293,7 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                                mainAxisSpacing: 16,
                                crossAxisSpacing: 12,
                                childAspectRatio: MediaQuery.sizeOf(context).width < 385
-                                   ? 0.86 : 0.59,
+                                   ? 0.86 : 0.75,
                              ),
                              itemCount: books.length,
                             itemBuilder: (context, index) {
