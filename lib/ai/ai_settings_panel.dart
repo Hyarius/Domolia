@@ -4,6 +4,7 @@ import '../theme/domolia_theme.dart';
 import 'ai_controller.dart';
 import 'ai_task_routing.dart';
 import 'ai_provider.dart';
+import 'ai_playground_page.dart';
 
 class AiSettingsPanel extends StatefulWidget {
   const AiSettingsPanel({
@@ -85,6 +86,20 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
     );
     if (saved && mounted) _reloadFields();
     return saved;
+  }
+
+  Future<void> _openPlayground() async {
+    final controller = widget.controller;
+    if (controller.selectedKind == AiProviderKind.customAi && !await _save()) return;
+    if (!mounted || controller.imageOnlyProfile) return;
+    final id = controller.selectedProfileId;
+    final name = controller.selectedProfile.name;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => AiPlaygroundPage(
+        profileName: name,
+        resolveConnection: () => controller.connectionForProfile(id),
+      ),
+    ));
   }
 
   Future<void> _saveAndLoadModels() async {
@@ -1025,6 +1040,15 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
                   'Les requêtes autorisées utilisent les limites de '
                   'votre abonnement ChatGPT.',
                   style: TextStyle(color: DomoliaColors.muted, fontSize: 12),
+                ),
+              ],
+              if (!imageOnlySelected) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const ValueKey('aiPlaygroundOpen'),
+                  onPressed: c.busy ? null : _openPlayground,
+                  icon: const Icon(Icons.chat_bubble_outline_rounded),
+                  label: const Text('Ouvrir une conversation de test'),
                 ),
               ],
               if (c.busy && c.status != AiConnectionStatus.testing) ...[

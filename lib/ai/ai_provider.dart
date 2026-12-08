@@ -400,6 +400,20 @@ AiProviderException _httpFailure(int status, List<int> body) {
   }
 }
 
+AiProviderException _streamFailure(Map<String, dynamic> payload) {
+  final error = payload['error'];
+  final code = error is Map ? error['code'] : null;
+  final status = code is int ? code : int.tryParse('$code');
+  if (status != null && status >= 400 && status <= 599) {
+    return _httpFailure(status, utf8.encode(jsonEncode(payload)));
+  }
+  return AiProviderException(
+    'Le fournisseur a interrompu la génération.',
+    kind: _isExplicitRefusal(payload)
+        ? AiProviderErrorKind.refused : AiProviderErrorKind.provider,
+  );
+}
+
 /// Accept only TLS endpoints; never send a bearer token over HTTP.
 String validatedAiBaseUrl(String value) {
   final normalized = value.trim().replaceFirst(RegExp(r'/+$'), '');
@@ -530,11 +544,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         throw const AiProviderException('Flux IA mal formé.');
       }
       if (parsed['error'] != null) {
-        throw AiProviderException(
-          'Le fournisseur a interrompu la génération.',
-          kind: _isExplicitRefusal(parsed)
-              ? AiProviderErrorKind.refused : AiProviderErrorKind.provider,
-        );
+        throw _streamFailure(parsed);
       }
       final choices = parsed['choices'];
       if (choices is! List || choices.isEmpty) continue;
@@ -799,15 +809,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         }
         if (parsed['error'] != null) {
           // HTTP 200 may still contain a structured upstream error.
-          if (_isExplicitRefusal(parsed)) {
-            throw const AiProviderException(
-              'Le fournisseur a explicitement refusé la demande.',
-              kind: AiProviderErrorKind.refused,
-            );
-          }
-          throw const AiProviderException(
-            'Le fournisseur a interrompu la génération. Réessayez.',
-          );
+          throw _streamFailure(parsed);
         }
         final usage = parsed['usage'];
         if (usage is Map<String, dynamic>) {
@@ -982,13 +984,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         throw const AiProviderException('Flux IA mal formé.');
       }
       if (parsed['error'] != null) {
-        if (_isExplicitRefusal(parsed)) {
-          throw const AiProviderException(
-            'Le fournisseur a explicitement refusé la demande.',
-            kind: AiProviderErrorKind.refused,
-          );
-        }
-        throw const AiProviderException('Le fournisseur a interrompu la génération.');
+        throw _streamFailure(parsed);
       }
       final usage = parsed['usage'];
       if (usage is Map<String, dynamic>) {

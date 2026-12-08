@@ -11,6 +11,7 @@ Base : dernière révision Flutter V1, 7b63e7e3579d. Cette branche préserve ses
 - Tests simulés pour le transport et l'isolation des clés.
 - Bibliothèque avec recherche et tri, lecture plus aérée et largeur de ligne adaptée aux grands écrans.
 - Les réponses tardives d’une génération annulée ne peuvent plus écraser l’état d’une génération relancée. Test de régression ajouté.
+- Conversation de test directe, accessible depuis les profils IA : texte brut, historique de session, streaming, arrêt et reprise, sans pipeline narratif ni modification des Livres. Tests indépendants.
 
 ## Suite de reconstruction à valider
 
