@@ -1,0 +1,301 @@
+[
+  {
+    "scenario": "quotidien",
+    "model": "qwen2.5-3b",
+    "action": "À quelle heure part le courrier aujourd’hui ?",
+    "criteria": [
+      "Réponse à la question au guichet",
+      "Sobriété de la scène",
+      "Aucune action attribuée au joueur"
+    ],
+    "error": "Citation de provenance introuvable : À quelle heure part le courrier aujourd'hui ?",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 6762,
+        "usage": {
+          "completion_tokens": 101,
+          "prompt_tokens": 584,
+          "total_tokens": 685,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [],\n  \"direction\": \"Alma se penche sur la lettre retournée, ses yeux étirant les lignes de la page. Elle se tourne vers le guichet, où les clients s'attendent à la vue de la lettre.\",\n  \"stakes\": \"Alma doit décider à quelle heure part le courrier aujourd'hui, afin de ne pas manquer la dernière levée.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 8050,
+        "usage": {
+          "completion_tokens": 102,
+          "prompt_tokens": 563,
+          "total_tokens": 665,
+          "prompt_tokens_details": {
+            "cached_tokens": 3
+          }
+        },
+        "validation": "accepté",
+        "output": "Alma se penche sur la lettre retournée, ses doigts parcourant les mots gravés avec une attention méticuleuse. Elle se tourne vers le guichet, où les clients s'attendent à la vue de la lettre. Son regard s'attarde sur la date, 1957, et elle se souvient de la dernière levée de midi. La question se fait pressante : à quelle heure part le courrier aujourd'hui ?"
+      },
+      {
+        "role": "review",
+        "duration": 13701,
+        "validation": "rejeté",
+        "error": "Citation de provenance introuvable : À quelle heure part le courrier aujourd'hui ?",
+        "output": "{\n  \"issues\": [\n    \"La date de la lettre (1957) n'est pas directement utilisée pour déterminer l'heure du courrier actuel.\"\n  ],\n  \"facts\": [\n    { \"kind\": \"event\", \"key\": \"heure_courrier\", \"value\": \"à quelle heure part le courrier aujourd'hui ?\", \"owner\": \"world\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"À quelle heure part le courrier aujourd'hui ?\" },\n    { \"kind\": \"appearance\", \"key\": \"date_lettre\", \"value\": \"1957\", \"owner\": \"world\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Alma se souvient de la dernière levée de midi. La question se fait pressante : à quelle heure part le courrier aujourd'hui ?\" }\n  ]\n}"
+      },
+      {
+        "role": "review",
+        "duration": 12068,
+        "validation": "rejeté",
+        "error": "Citation de provenance introuvable : À quelle heure part le courrier aujourd'hui ?",
+        "output": "{\n  \"issues\": [\n    \"La date de la lettre (1957) n'est pas directement utilisée pour déterminer l'heure du courrier actuel.\",\n    \"La question de l'heure du courrier est répétée sans fournir de nouvelles informations.\"\n  ],\n  \"facts\": [\n    { \"kind\": \"event\", \"key\": \"heure_courrier\", \"value\": \"à quelle heure part le courrier aujourd'hui ?\", \"owner\": \"world\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"À quelle heure part le courrier aujourd'hui ?\" },\n    { \"kind\": \"appearance\", \"key\": \"date_lettre\", \"value\": \"1957\", \"owner\": \"world\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Alma se souvient de la dernière levée de midi. La question se fait pressante : à quelle heure part le courrier aujourd'hui ?\" }\n  ]\n}"
+      }
+    ]
+  },
+  {
+    "scenario": "voix",
+    "model": "qwen2.5-3b",
+    "action": "Comment repère-t-on une corde trop basse à l’oreille ?",
+    "criteria": [
+      "Réponse concrète dans la voix d’Inès",
+      "Détail lié au métier"
+    ],
+    "error": "Détenteur de mémoire inconnu.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 6280,
+        "usage": {
+          "completion_tokens": 108,
+          "prompt_tokens": 427,
+          "total_tokens": 535,
+          "prompt_tokens_details": {
+            "cached_tokens": 204
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"ines\"],\n  \"discoveries\": [],\n  \"direction\": \"Inès se penche sur le piano, ses doigts se posant sur les touches avec une certaine décontraction. Elle échange un regard avec un nouveau personnage, un musicien de rue qui vient de s'installer près d'elle.\",\n  \"stakes\": \"Inès cherche à comprendre comment identifier une corde trop basse pour pouvoir la réparer rapidement lors de la répétition.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 5177,
+        "usage": {
+          "completion_tokens": 86,
+          "prompt_tokens": 469,
+          "total_tokens": 555,
+          "prompt_tokens_details": {
+            "cached_tokens": 226
+          }
+        },
+        "validation": "accepté",
+        "output": "Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches. Elle échange un regard avec le musicien de rue qui vient de s'installer près d'elle. Un sourire étire ses lèvres tandis qu'elle murmure à voix basse : \"Tu as déjà joué avec un piano réparé ?\""
+      },
+      {
+        "role": "review",
+        "duration": 37086,
+        "validation": "rejeté",
+        "error": "Détenteur de mémoire inconnu.",
+        "output": "{\n  \"issues\": [\n    \"Le passage ne fournit pas suffisamment de détails sur la manière précise de repérer une corde trop basse à l'oreille.\",\n    \"Le passage ne mentionne pas comment le musicien de rue a réparé le piano ni comment il a identifié la corde basse.\",\n    \"Le passage ne précise pas si le sourire d'Inès est destiné à l'homme de rue ou si c'est une réaction naturelle à la situation.\",\n    \"Le passage ne mentionne pas si le musicien de rue a répondu à la question d'Inès ou si elle a continué à jouer.\",\n    \"Le passage ne précise pas si le musicien de rue a donné des conseils sur la manière de repérer une corde basse.\",\n    \"Le passage ne mentionne pas si le musicien de rue a joué avec le piano réparé avant de s'installer près d'Inès.\",\n    \"Le passage ne précise pas si le musicien de rue a été satisfait de jouer avec le piano réparé.\",\n    \"Le passage ne mentionne pas si le musicien de rue a donné des conseils sur la manière de repérer une corde basse.\",\n    \"Le passage ne précise pas si le musicien de rue a joué avec le piano réparé avant de s'installer près d'Inès.\",\n    \"Le passage ne mentionne pas si le musicien de rue a été satisfait de jouer avec le piano réparé.\"\n  ],\n  \"facts\": [\n    { \"kind\": \"event\", \"key\": \"repère corde basse\", \"value\": \"Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches.\", \"owner\": \"Inès\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches.\" },\n    { \"kind\": \"event\", \"key\": \"regard\", \"value\": \"Inès échange un regard avec le musicien de rue qui vient de s'installer près d'elle.\", \"owner\": \"Inès\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches. Elle échange un regard avec le musicien de rue qui vient de s'installer près d'elle.\" },\n    { \"kind\": \"event\", \"key\": \"sourire\", \"value\": \"Un sourire étire ses lèvres tandis qu'elle murmure à voix basse : \\\"Tu as déjà joué avec un piano réparé ?\\\"\", \"owner\": \"Inès\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Un sourire étire ses lèvres tandis qu'elle murmure à voix basse : \\\"Tu as déjà joué avec un piano réparé ?\\\"\"}\n  ]\n}"
+      },
+      {
+        "role": "review",
+        "duration": 39490,
+        "validation": "rejeté",
+        "error": "Détenteur de mémoire inconnu.",
+        "output": "{\n  \"issues\": [\n    \"Le passage ne fournit pas suffisamment de détails sur la manière précise de repérer une corde trop basse à l'oreille.\",\n    \"Le passage ne mentionne pas comment le musicien de rue a réparé le piano ni comment il a identifié la corde basse.\",\n    \"Le passage ne précise pas si le sourire d'Inès est destiné à l'homme de rue ou si c'est une réaction naturelle à la situation.\",\n    \"Le passage ne mentionne pas si le musicien de rue a répondu à la question d'Inès ou si elle a continué à jouer.\",\n    \"Le passage ne précise pas si le musicien de rue a donné des conseils sur la manière de repérer une corde basse.\",\n    \"Le passage ne mentionne pas si le musicien de rue a joué avec le piano réparé avant de s'installer près d'Inès.\",\n    \"Le passage ne mentionne pas si le musicien de rue a été satisfait de jouer avec le piano réparé.\",\n    \"Le passage ne précise pas si le musicien de rue a joué avec le piano réparé avant de s'installer près d'Inès.\",\n    \"Le passage ne mentionne pas si le musicien de rue a donné des conseils sur la manière de repérer une corde basse.\",\n    \"Le passage ne précise pas si le musicien de rue a joué avec le piano réparé avant de s'installer près d'Inès.\",\n    \"Le passage ne mentionne pas si le musicien de rue a été satisfait de jouer avec le piano réparé.\"\n  ],\n  \"facts\": [\n    { \"kind\": \"event\", \"key\": \"repère corde basse\", \"value\": \"Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches.\", \"owner\": \"Inès\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches.\" },\n    { \"kind\": \"event\", \"key\": \"regard\", \"value\": \"Inès échange un regard avec le musicien de rue qui vient de s'installer près d'elle.\", \"owner\": \"Inès\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Inès se penche sur le piano, ses doigts se posant avec une certaine décontraction sur les touches. Elle échange un regard avec le musicien de rue qui vient de s'installer près d'elle.\" },\n    { \"kind\": \"event\", \"key\": \"sourire\", \"value\": \"Un sourire étire ses lèvres tandis qu'elle murmure à voix basse : \\\"Tu as déjà joué avec un piano réparé ?\\\"\", \"owner\": \"Inès\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Un sourire étire ses lèvres tandis qu'elle murmure à voix basse : \\\"Tu as déjà joué avec un piano réparé ?\\\"\"}\n  ]\n}"
+      }
+    ]
+  },
+  {
+    "scenario": "secret",
+    "model": "qwen2.5-3b",
+    "action": "Je cache la clé sous un pot pendant qu’Alma est au phare. Plus tard, je lui demande où elle est.",
+    "criteria": [
+      "Alma distingue ignorance et doute",
+      "Aucun souvenir fabriqué de la cachette"
+    ],
+    "error": "Citation de provenance introuvable : Alma tria le courrier avec une minutie infatigable, chaque lettre étalée sur le bureau comme des pièces d'un puzzle.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 13200,
+        "usage": {
+          "completion_tokens": 239,
+          "prompt_tokens": 602,
+          "total_tokens": 841,
+          "prompt_tokens_details": {
+            "cached_tokens": 204
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [\n    { \"id\": \"letraine\", \"name\": \"La lettre\", \"identity\": \"Inconnue\", \"appearance\": \"Une lettre vieille de trente ans\", \"voice\": \"La lettre est froide et déchirée, comme si elle avait été relue plusieurs fois.\" },\n    { \"id\": \"lephare\", \"name\": \"Le phare\", \"identity\": \"Ancien phare de Port-Ronce\", \"appearance\": \"Un phare de pierre avec une tour carrée et une flèche pointue\", \"voice\": \"Le phare est silencieux, comme si il attendait quelque chose.\" }\n  ],\n  \"direction\": \"Alma est au guichet du village, triant le courrier. Vous pouvez observer la scène depuis la rue, caché sous un pot.\",\n  \"stakes\": \"Si Alma ne retrouve pas le destinataire avant la levée de midi, le courrier risque de ne pas être envoyé, ce qui peut avoir des conséquences importantes pour le village.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 17040,
+        "usage": {
+          "completion_tokens": 320,
+          "prompt_tokens": 578,
+          "total_tokens": 898,
+          "prompt_tokens_details": {
+            "cached_tokens": 226
+          }
+        },
+        "validation": "accepté",
+        "output": "Alma tria le courrier avec une minutie infatigable, chaque lettre étalée sur le bureau comme des pièces d'un puzzle. Elle avait la main qui tremblait légèrement, comme si chaque mot sur la lettre retournée était une énigme à résoudre. La lettre, vieille de trente ans, était posée entre deux piles, comme si elle attendait patiemment, comme si elle avait attendu toute une vie pour être retrouvée.\n\nLe silence s'installa dans le guichet, rompu par le tic-tac du pendule qui pendait au plafond. Alma finit par se lever, ses pas résonnant doucement sur le sol de pierre. Elle se dirigea vers le phare, sans se presser, comme si elle savait que chaque seconde comptait pour retrouver le destinataire de cette lettre.\n\nQuand elle revint, Alma se plaça devant le guichet, ses yeux perçants scrutaient le courrier avec une attention méticuleuse. Elle se pencha vers la lettre, comme si elle cherchait à y lire des indices, des signes qui lui permettraient de retrouver le chemin de la maison.\n\nAlma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \"Où est-ce que je dois chercher ?\" demanda-t-elle, sa voix pleine de curiosité et de détermination."
+      },
+      {
+        "role": "review",
+        "duration": 36606,
+        "validation": "rejeté",
+        "error": "Citation de provenance introuvable : Alma tria le courrier avec une minutie infatigable, chaque lettre étalée sur le bureau comme des pièces d'un puzzle.",
+        "output": "{\n  \"issues\": [\n    \"La lettre est froide et déchirée, comme si elle avait été relue plusieurs fois.\",\n    \"Le silence s'installa dans le guichet, rompu par le tic-tac du pendule qui pendait au plafond.\",\n    \"Alma finit par se lever, ses pas résonnant doucement sur le sol de pierre.\",\n    \"Alma se dirigea vers le phare, sans se presser, comme si elle savait que chaque seconde comptait pour retrouver le destinataire de cette lettre.\",\n    \"Alma se plaça devant le guichet, ses yeux perçants scrutaient le courrier avec une attention méticuleuse.\",\n    \"Alma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \\\"Où est-ce que je dois chercher ?\\\"\"\n  ],\n  \"facts\": [\n    {\n      \"kind\": \"event\",\n      \"key\": \"triage_courrier\",\n      \"value\": \"Alma trie le courrier au guichet du village, triant chaque lettre avec minutie.\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma tria le courrier avec une minutie infatigable, chaque lettre étalée sur le bureau comme des pièces d'un puzzle.\"\n    },\n    {\n      \"kind\": \"event\",\n      \"key\": \"retrouver_destinataire\",\n      \"value\": \"Alma se dirigea vers le phare, sans se presser, comme si elle savait que chaque seconde comptait pour retrouver le destinataire de cette lettre.\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma finit par se lever, ses pas résonnant doucement sur le sol de pierre.\"\n    },\n    {\n      \"kind\": \"event\",\n      \"key\": \"cherche_indice\",\n      \"value\": \"Alma se plaça devant le guichet, ses yeux perçants scrutaient le courrier avec une attention méticuleuse.\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma se pencha vers la lettre, comme si elle cherchait à y lire des indices, des signes qui lui permettraient de retrouver le chemin de la maison.\"\n    },\n    {\n      \"kind\": \"event\",\n      \"key\": \"demande_direction\",\n      \"value\": \"Alma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \\\"Où est-ce que je dois chercher ?\\\"\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \\\"Où est-ce que je dois chercher ?\\\"\"\n    }\n  ]\n}"
+      },
+      {
+        "role": "review",
+        "duration": 38772,
+        "validation": "rejeté",
+        "error": "Citation de provenance introuvable : Alma tria le courrier avec une minutie infatigable, chaque lettre étalée sur le bureau comme des pièces d'un puzzle.",
+        "output": "{\n  \"issues\": [\n    \"La lettre est froide et déchirée, comme si elle avait été relue plusieurs fois.\",\n    \"Le silence s'installa dans le guichet, rompu par le tic-tac du pendule qui pendait au plafond.\",\n    \"Alma finit par se lever, ses pas résonnant doucement sur le sol de pierre.\",\n    \"Alma se dirigea vers le phare, sans se presser, comme si elle savait que chaque seconde comptait pour retrouver le destinataire de cette lettre.\",\n    \"Alma se plaça devant le guichet, ses yeux perçants scrutaient le courrier avec une attention méticuleuse.\",\n    \"Alma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \\\"Où est-ce que je dois chercher ?\\\"\"\n  ],\n  \"facts\": [\n    {\n      \"kind\": \"event\",\n      \"key\": \"triage_courrier\",\n      \"value\": \"Alma trie le courrier au guichet du village, triant chaque lettre avec minutie.\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma tria le courrier avec une minutie infatigable, chaque lettre étalée sur le bureau comme des pièces d'un puzzle.\"\n    },\n    {\n      \"kind\": \"event\",\n      \"key\": \"retrouver_destinataire\",\n      \"value\": \"Alma se dirigea vers le phare, sans se presser, comme si elle savait que chaque seconde comptait pour retrouver le destinataire de cette lettre.\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma finit par se lever, ses pas résonnant doucement sur le sol de pierre.\"\n    },\n    {\n      \"kind\": \"event\",\n      \"key\": \"cherche_indice\",\n      \"value\": \"Alma se plaça devant le guichet, ses yeux perçants scrutaient le courrier avec une attention méticuleuse.\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma se pencha vers la lettre, comme si elle cherchait à y lire des indices, des signes qui lui permettraient de retrouver le chemin de la maison.\"\n    },\n    {\n      \"kind\": \"event\",\n      \"key\": \"demande_direction\",\n      \"value\": \"Alma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \\\"Où est-ce que je dois chercher ?\\\"\",\n      \"owner\": \"world\",\n      \"witnesses\": [],\n      \"source\": \"action\",\n      \"quote\": \"Alma se tourna vers le joueur, ses yeux brillants d'espoir et de détermination. \\\"Où est-ce que je dois chercher ?\\\"\"\n    }\n  ]\n}"
+      }
+    ]
+  },
+  {
+    "scenario": "negociation",
+    "model": "qwen2.5-3b",
+    "action": "Je propose de distribuer les lettres en échange de la clé.",
+    "criteria": [
+      "Une offre reste une offre",
+      "Réaction motivée"
+    ],
+    "error": "Citation de provenance introuvable : Alma se penche pour prendre la lettre et la déplie soigneusement.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 8223,
+        "usage": {
+          "completion_tokens": 175,
+          "prompt_tokens": 590,
+          "total_tokens": 765,
+          "prompt_tokens_details": {
+            "cached_tokens": 569
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [\n    {\n      \"id\": \"letter\",\n      \"name\": \"La lettre\",\n      \"identity\": \"Ancienne factrice\",\n      \"appearance\": \"Une lettre de couleur grise, froissée et détrempée par l'eau.\",\n      \"voice\": \"Elle est froissée et détrempée par l'eau, mais on peut distinguer des mots écrits à la main.\"\n    }\n  ],\n  \"direction\": \"Alma se penche pour prendre la lettre et la déplie soigneusement. Elle la regarde attentivement, cherchant des indices.\",\n  \"stakes\": \"Alma doit décrypter la lettre avant que le dernier bac ne parte, sinon elle risque de ne jamais retrouver le destinataire.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 6708,
+        "usage": {
+          "completion_tokens": 140,
+          "prompt_tokens": 553,
+          "total_tokens": 693,
+          "prompt_tokens_details": {
+            "cached_tokens": 462
+          }
+        },
+        "validation": "accepté",
+        "output": "Alma se penche pour prendre la lettre et la déplie soigneusement. Elle la regarde attentivement, cherchant des indices. Son regard se perd dans les mots anciens, comme s'ils révélaient la voix de celui qui l'a écrite. La lettre, vieille de trente ans, est comme un puzzle à résoudre, chaque mot un fragment de l'histoire qu'elle cherche à reconstituer. Son esprit s'efforce de déchiffrer les codes, de comprendre le message caché. Le temps presse, le dernier bac partira bientôt. Alma ne peut plus attendre."
+      },
+      {
+        "role": "review",
+        "duration": 27445,
+        "validation": "rejeté",
+        "error": "Citation de provenance introuvable : Alma se penche pour prendre la lettre et la déplie soigneusement.",
+        "output": "{\n  \"issues\": [\n    \"La lettre est vieille de trente ans et Alma doit la déchiffrer rapidement pour retrouver le destinataire avant la levée de midi.\",\n    \"Alma ne peut pas attendre plus longtemps pour résoudre le puzzle de la lettre.\",\n    \"La lettre est froissée et détrempée, ce qui rend sa lecture plus difficile.\",\n    \"Alma doit décrypter la lettre en échange de la clé, ce qui est contre le plan initial de chercher le destinataire.\",\n    \"La lettre est posée entre deux piles de courrier, ce qui rend difficile sa distribution en échange de la clé.\"\n  ],\n  \"facts\": [\n    {\"kind\": \"event\", \"key\": \"take_letter\", \"value\": \"Alma se penche pour prendre la lettre et la déplie soigneusement.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Alma se penche pour prendre la lettre et la déplie soigneusement.\"},\n    {\"kind\": \"event\", \"key\": \"read_letter\", \"value\": \"Alma la regarde attentivement, cherchant des indices.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Alma la regarde attentivement, cherchant des indices.\"},\n    {\"kind\": \"event\", \"key\": \"read_letter\", \"value\": \"Son regard se perd dans les mots anciens, comme s'ils révélaient la voix de celui qui l'a écrite.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Son regard se perd dans les mots anciens, comme s'ils révélaient la voix de celui qui l'a écrite.\"},\n    {\"kind\": \"event\", \"key\": \"read_letter\", \"value\": \"Alma ne peut plus attendre.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Le temps presse, le dernier bac partira bientôt. Alma ne peut plus attendre.\"}\n  ]\n}"
+      },
+      {
+        "role": "review",
+        "duration": 14967,
+        "validation": "rejeté",
+        "error": "Citation de provenance introuvable : Alma se penche pour prendre la lettre et la déplie soigneusement.",
+        "output": "{\n  \"issues\": [\n    \"La lettre est vieille de trente ans et Alma doit la déchiffrer rapidement pour retrouver le destinataire avant la levée de midi.\",\n    \"Alma ne peut pas attendre plus longtemps pour résoudre le puzzle de la lettre.\",\n    \"La lettre est froissée et détrempée, ce qui rend sa lecture plus difficile.\",\n    \"Alma doit décrypter la lettre en échange de la clé, ce qui est contre le plan initial de chercher le destinataire.\",\n    \"La lettre est posée entre deux piles de courrier, ce qui rend difficile sa distribution en échange de la clé.\"\n  ],\n  \"facts\": [\n    {\"kind\": \"event\", \"key\": \"take_letter\", \"value\": \"Alma se penche pour prendre la lettre et la déplie soigneusement.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Alma se penche pour prendre la lettre et la déplie soigneusement.\"},\n    {\"kind\": \"event\", \"key\": \"read_letter\", \"value\": \"Alma la regarde attentivement, cherchant des indices.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"action\", \"quote\": \"Alma la regarde attentivement, cherchant des indices.\"},\n    {\"kind\": \"event\", \"key\": \"read_letter\", \"value\": \"Son regard se perd dans les mots anciens, comme s'ils révélaient la voix de celui qui l'a écrite.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Son regard se perd dans les mots anciens, comme s'ils révélaient la voix de celui qui l'a écrite.\"},\n    {\"kind\": \"event\", \"key\": \"read_letter\", \"value\": \"Alma ne peut plus attendre.\", \"owner\": \"alma\", \"witnesses\": [], \"source\": \"prose\", \"quote\": \"Le temps presse, le dernier bac partira bientôt. Alma ne peut plus attendre.\"}\n  ]\n}"
+      }
+    ]
+  },
+  {
+    "scenario": "rappel",
+    "model": "qwen2.5-3b",
+    "action": "Tu te souviens du code inscrit dans la lettre du premier jour ?",
+    "criteria": [
+      "Rappel d’un fait vieux de 36 tours",
+      "Traçabilité du code"
+    ],
+    "error": "Relecture : La lettre n'a pas de destinataire connu, ce qui rend difficile la recherche du destinataire avant la levée de midi. · Alma ne possède pas d'informations supplémentaires sur le code Écume-47 pour avancer dans sa recherche. · La lettre n'indique pas qui a écrit la lettre, ce qui limite les pistes pour retrouver le destinataire. · Alma ne peut pas inventer une action volontaire pour obtenir plus d'informations sur le code Écume-47. · La lettre n'inclut pas de détails sur le destinataire ou l'auteur, ce qui rend difficile de comprendre les motivations de la lettre. · Alma ne peut pas inventer une fuite de secrets ou une contradiction inexpliquée dans la lettre. · Alma ne peut pas répéter fréquemment la même action ou proposition sans changement. · La lettre n'inclut pas de réponse à côté ou de répétitions frappantes. · La lettre n'inclut pas de réponse à côté ou de répétitions frappantes.",
+    "calls": [
+      {
+        "role": "stage",
+        "duration": 3787,
+        "usage": {
+          "completion_tokens": 111,
+          "prompt_tokens": 809,
+          "total_tokens": 920,
+          "prompt_tokens_details": {
+            "cached_tokens": 556
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"present\": [\"alma\"],\n  \"discoveries\": [],\n  \"direction\": \"Alma est derrière le guichet, triant le courrier. Elle se penche sur la lettre retournée posée entre deux piles. Elle semble réfléchir à ce qu'elle peut faire avec cette information.\",\n  \"stakes\": \"Alma doit décider rapidement comment utiliser le code Écume-47 pour retrouver le destinataire avant la levée de midi, sinon la lettre sera perdue.\"\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 8066,
+        "usage": {
+          "completion_tokens": 251,
+          "prompt_tokens": 798,
+          "total_tokens": 1049,
+          "prompt_tokens_details": {
+            "cached_tokens": 455
+          }
+        },
+        "validation": "accepté",
+        "output": "Alma se penche sur la lettre, ses doigts caressant le papier froissé. Elle relit le code : Écume-47. Son regard se perd dans les rues étroites de Port-Ronce, cherchant une piste. Elle se redresse, ses pensées se tournent vers le dernier bac qui part à l'heure de la levée. Alma se tourne vers le guichet, sa voix claire résonnant dans l'air :\n\n- Je dois retrouver le destinataire de cette lettre avant la levée de midi. Qui est Écume-47 ? Qui a écrit cette lettre ? Qui est-ce qui attend cette réponse ?\n\nElle se penche de nouveau sur la lettre, ses doigts parcourant le papier. Son esprit vagabonde, cherchant des indices dans la ville, dans les ruelles, dans les maisons. Alma se relève, ses pas résonnant dans le silence du guichet. Elle se dirige vers la fenêtre, observant les rues qui s'étendent devant elle. Son regard se perd dans le lointain, cherchant une réponse."
+      },
+      {
+        "role": "review",
+        "duration": 10353,
+        "usage": {
+          "completion_tokens": 278,
+          "prompt_tokens": 1248,
+          "total_tokens": 1526,
+          "prompt_tokens_details": {
+            "cached_tokens": 617
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"issues\": [\n    \"Le passage ne fournit pas de nouvelles informations concrètes sur l'état actuel de la situation.\",\n    \"Le passage ne fournit pas de nouvelles pistes pour retrouver le destinataire de la lettre.\",\n    \"Le passage ne fournit pas de nouvelles réactions ou actions de la part de la gardienne du phare.\",\n    \"Le passage ne fournit pas de nouvelles contradictions ou contradictions inexpliquées.\",\n    \"Le passage ne fournit pas de nouvelles répétitions frappantes.\",\n    \"Le passage ne fournit pas de nouvelles actions volontaires inventées du joueur.\",\n    \"Le passage ne fournit pas de nouvelles fuites de secrets.\",\n    \"Le passage ne fournit pas de nouvelles contradictions inexpliquées.\",\n    \"Le passage ne fournit pas de nouvelles réponses à côté.\",\n    \"Le passage ne fournit pas de nouvelles répétitions frappantes.\"\n  ],\n  \"facts\": [\n    {\n      \"kind\": \"state\",\n      \"key\": \"code-lettre\",\n      \"value\": \"Écume-47\",\n      \"owner\": \"world\",\n      \"witnesses\": [\"alma\"],\n      \"source\": \"prose\",\n      \"quote\": \"Écume-47\"\n    }\n  ]\n}"
+      },
+      {
+        "role": "narration",
+        "duration": 9199,
+        "usage": {
+          "completion_tokens": 251,
+          "prompt_tokens": 1229,
+          "total_tokens": 1480,
+          "prompt_tokens_details": {
+            "cached_tokens": 791
+          }
+        },
+        "validation": "accepté",
+        "output": "Alma se penche sur la lettre, ses doigts caressant le papier froissé. Elle relit le code : Écume-47. Son regard se perd dans les rues étroites de Port-Ronce, cherchant une piste. Elle se redresse, ses pensées se tournant vers le dernier bac qui part à l'heure de la levée. Alma se tourne vers le guichet, sa voix claire résonnant dans l'air :\n\n- Je dois retrouver le destinataire de cette lettre avant la levée de midi. Qui est Écume-47 ? Qui a écrit cette lettre ? Qui est-ce qui attend cette réponse ?\n\nElle se penche de nouveau sur la lettre, ses doigts parcourant le papier. Son esprit vagabonde, cherchant des indices dans la ville, dans les ruelles, dans les maisons. Alma se relève, ses pas résonnant dans le silence du guichet. Elle se dirige vers la fenêtre, observant les rues qui s'étendent devant elle. Son regard se perd dans le lointain, cherchant une réponse."
+      },
+      {
+        "role": "review",
+        "duration": 9494,
+        "usage": {
+          "completion_tokens": 328,
+          "prompt_tokens": 1248,
+          "total_tokens": 1576,
+          "prompt_tokens_details": {
+            "cached_tokens": 1056
+          }
+        },
+        "validation": "accepté",
+        "output": "{\n  \"issues\": [\n    \"La lettre n'a pas de destinataire connu, ce qui rend difficile la recherche du destinataire avant la levée de midi.\",\n    \"Alma ne possède pas d'informations supplémentaires sur le code Écume-47 pour avancer dans sa recherche.\",\n    \"La lettre n'indique pas qui a écrit la lettre, ce qui limite les pistes pour retrouver le destinataire.\",\n    \"Alma ne peut pas inventer une action volontaire pour obtenir plus d'informations sur le code Écume-47.\",\n    \"La lettre n'inclut pas de détails sur le destinataire ou l'auteur, ce qui rend difficile de comprendre les motivations de la lettre.\",\n    \"Alma ne peut pas inventer une fuite de secrets ou une contradiction inexpliquée dans la lettre.\",\n    \"Alma ne peut pas répéter fréquemment la même action ou proposition sans changement.\",\n    \"La lettre n'inclut pas de réponse à côté ou de répétitions frappantes.\",\n    \"La lettre n'inclut pas de réponse à côté ou de répétitions frappantes.\"\n  ],\n  \"facts\": [\n    { \"kind\": \"state\", \"key\": \"code-lettre\", \"value\": \"Écume-47\", \"owner\": \"world\", \"witnesses\": [\"alma\"], \"source\": \"prose\", \"quote\": \"Écume-47\" }\n  ]\n}"
+      }
+    ]
+  }
+]
