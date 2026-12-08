@@ -60,7 +60,7 @@ void main() {
     expect(book.lore.characters.single.id, 'character-a');
     expect(book.lore.places, isEmpty);
     expect(BookDefinition.importJson(book.exportJson()).id, book.id);
-    expect(provider.budgets.single, 16384);
+    expect(provider.budgets.single, 8192);
     expect(provider.requests.single.last.content, contains('One character'));
     expect(provider.requests.single.last.content, isNot(contains('currentBook')));
   });
@@ -83,24 +83,17 @@ void main() {
     expect(provider.requests.single.last.content, isNot(contains('private-test-credential')));
   });
 
-  test('Invalid JSON and broken references trigger at most two repairs', () async {
+  test('Invalid JSON and broken references never trigger a paid repair', () async {
     final invalid = BookGenerationPrompt.portable(source);
     final lore = invalid['lore'] as Map;
     (lore['characters'] as List).single['homePlaceId'] = 'missing';
-    final provider = FakeProvider(['not-json', jsonEncode(invalid), response()]);
-    final result = await BookGenerator(provider).generate(
-      instructions: 'Improve it', configuration: config, settings: settings,
-      source: source,
-    );
-    expect(result.id, source.id);
-    expect(provider.requests, hasLength(3));
-    expect(provider.requests[1].last.content, contains('Invalid Book'));
-    expect(provider.requests[2].last.content, contains('Référence'));
-    final failed = FakeProvider(['bad', 'bad', 'bad']);
-    await expectLater(BookGenerator(failed).generate(
-      instructions: 'Create', configuration: config, settings: settings,
-    ), throwsFormatException);
-    expect(failed.requests, hasLength(3));
+    for (final answer in ['not-json', jsonEncode(invalid)]) {
+      final provider = FakeProvider([answer, response()]);
+      await expectLater(BookGenerator(provider).generate(
+        instructions: 'Create', configuration: config, settings: settings,
+      ), throwsFormatException);
+      expect(provider.requests, hasLength(1));
+    }
   });
 
   test('Missing fields and duplicate identifiers fail validation', () {
@@ -134,7 +127,7 @@ void main() {
     expect(provider.requests, hasLength(1));
   });
 
-  test('Streaming generation exposes real HTTP exchanges and repair attempts', () async {
+  test('Streaming generation exposes one real HTTP exchange', () async {
     final exchanges = <AiExchange>[];
     final attempts = <int>[];
     var requests = 0;
@@ -142,7 +135,7 @@ void main() {
       final body = jsonDecode(req.body) as Map;
       expect(body['stream'], true);
       requests++;
-      final answer = requests == 1 ? 'bad-json' : response();
+      final answer = response();
       final split = answer.length ~/ 2;
       String event(String value) => 'data: ${jsonEncode({
         'choices': [
@@ -166,10 +159,10 @@ void main() {
       onAttempt: attempts.add, onExchange: exchanges.add,
     );
     expect(book.title, source.title);
-    expect(attempts, [1, 2]);
-    expect(exchanges, hasLength(2));
+    expect(attempts, [1]);
+    expect(requests, 1);
+    expect(exchanges, hasLength(1));
     expect(exchanges.first.stage, 'book_creator');
-    expect(exchanges.last.stage, 'book_creator_repair_1');
     expect(exchanges.last.statusCode, 200);
     expect(exchanges.last.completedAtUtc, isNotNull);
     expect(exchanges.last.promptTokens, 21);
@@ -177,7 +170,7 @@ void main() {
     expect(exchanges.last.totalResponseBytes, greaterThan(0));
     expect(exchanges.last.exportJson(), contains('data:'));
     expect(exchanges.last.exportJson(), isNot(contains(config.apiKey)));
-    expect(exchanges.last.requestBody, contains('Invalid Book'));
+    expect(exchanges.last.requestBody, isNot(contains('Invalid Book')));
   });
 
   test('Book generation timeout is scoped to the task and preserves reasoning', () async {
@@ -185,35 +178,75 @@ void main() {
     await BookGenerator(provider).generate(
       instructions: 'Create', configuration: config, settings: settings,
     );
-    expect(provider.configurations.single.responseTimeout, const Duration(minutes: 5));
+    expect(provider.configurations.single.responseTimeout, const Duration(seconds: 45));
+    expect(provider.configurations.single.reasoningEffort, 'none');
     expect(config.responseTimeout, isNull);
     expect(config.withResponseTimeout(const Duration(minutes: 5))
         .withReasoning('high').responseTimeout, const Duration(minutes: 5));
   });
 
-  test('Native schema request and explicit unsupported-parameter fallback', () async {
+  test('Native schema streams once and unsupported schema is not retried', () async {
     final payloads = <Map>[];
     final provider = OpenAiCompatibleChatProvider(client: MockClient((req) async {
       final body = jsonDecode(req.body) as Map;
       payloads.add(body);
-      if (payloads.length == 1) {
-        return http.Response(jsonEncode({'error': {
-          'code': 'unsupported_value', 'param': 'response_format',
-        }}), 400);
-      }
-      return http.Response.bytes(utf8.encode(jsonEncode({'choices': [
-        {'message': {'content': response()}},
-      ]})), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      return http.Response(jsonEncode({'error': {
+        'code': 'unsupported_value', 'param': 'response_format',
+      }}), 400);
     }));
-    final book = await BookGenerator(provider).generate(
+    await expectLater(BookGenerator(provider).generate(
       instructions: 'Create', configuration: const AiConfiguration(
         baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o', apiKey: 'test'),
       settings: settings,
+    ), throwsA(isA<AiProviderException>()));
+    expect(payloads, hasLength(1));
+    expect(payloads.first['stream'], true);
+    expect(payloads.first['response_format']['json_schema']['strict'], true);
+  });
+
+  test('Reasoning flood aborts the HTTP request without a repair', () async {
+    var calls = 0;
+    final guard = AiGenerationGuard(maxTokens: 8192, maxReasoningChars: 20);
+    final provider = OpenAiCompatibleChatProvider(client: MockClient((req) async {
+      calls++;
+      expect(jsonDecode(req.body)['max_tokens'], 8192);
+      final wire = [
+        for (var i = 0; i < 10; i++)
+          'data: {"choices":[{"delta":{"reasoning":"abcdefghij"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ].join();
+      return http.Response(wire, 200,
+        headers: {'content-type': 'text/event-stream'});
+    }));
+    await expectLater(BookGenerator(provider).generate(
+      instructions: 'Create', configuration: config, settings: settings,
+      generationGuard: guard,
+    ), throwsA(isA<AiProviderException>()
+        .having((e) => e.userMessage, 'message', contains('raisonne trop'))));
+    expect(calls, 1);
+    expect(guard.failure, isNotNull);
+    await guard.abortTrigger;
+  });
+
+  test('OpenRouter asks for reasoning disabled and accepts valid JSON after short reasoning', () async {
+    final provider = OpenAiCompatibleChatProvider(client: MockClient((req) async {
+      final payload = jsonDecode(req.body) as Map;
+      expect(payload['reasoning'], {'enabled': false});
+      expect(payload['max_tokens'], 8192);
+      final event = jsonEncode({'choices': [
+        {'delta': {'content': response()}, 'finish_reason': 'stop'},
+      ]});
+      return http.Response.bytes(utf8.encode(
+        'data: {"choices":[{"delta":{"reasoning_content":"brief"}}]}\n\n'
+        'data: $event\n\ndata: [DONE]\n\n'), 200,
+        headers: {'content-type': 'text/event-stream; charset=utf-8'});
+    }));
+    final book = await BookGenerator(provider).generate(
+      instructions: 'Create', configuration: const AiConfiguration(
+        baseUrl: openRouterBaseUrl, model: openRouterDefaultModel, apiKey: 'test'),
+      settings: settings,
     );
     expect(book.title, source.title);
-    expect(payloads, hasLength(2));
-    expect(payloads.first['response_format']['json_schema']['strict'], true);
-    expect(payloads.last.containsKey('response_format'), false);
   });
 
   test('Book Creator routing persists independently of narrative tasks', () async {
@@ -222,7 +255,7 @@ void main() {
     addTearDown(routing.dispose);
     await routing.initialize();
     expect(routing.generationFor(AiNarrativeTask.bookCreator).maxOutputTokens,
-        16384);
+        8192);
     await routing.setProfile(AiNarrativeTask.bookCreator, 'author');
     await routing.setGeneration(AiNarrativeTask.bookCreator,
         const AiTaskGenerationSettings(maxOutputTokens: 8192,

@@ -17,6 +17,9 @@ class AiTaskGenerationSettings {
   });
 
   static const minTokens = 128;
+  static const bookCreatorTokenLimit = 8192;
+  int get bookCreatorBudget => maxOutputTokens > bookCreatorTokenLimit
+      ? bookCreatorTokenLimit : maxOutputTokens;
   static const maxTokens = 32768;
   static const tokenChoices = <int>[
     512, 1024, 1536, 2400, 4096, 8192, 16384, 32768,
@@ -35,7 +38,7 @@ class AiTaskGenerationSettings {
         AiNarrativeTask.jsonifier => 4096,
         AiNarrativeTask.optimizer => 4096,
         AiNarrativeTask.memory => 1024,
-        AiNarrativeTask.bookCreator => 16384,
+        AiNarrativeTask.bookCreator => bookCreatorTokenLimit,
       });
 
   void validate() {

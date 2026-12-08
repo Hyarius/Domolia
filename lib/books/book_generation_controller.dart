@@ -24,6 +24,7 @@ class BookGenerationController extends ChangeNotifier {
   int attempt = 0;
   DateTime? startedAt;
   Timer? _refresh;
+  AiGenerationGuard? _guard;
   final List<AiExchange> _exchanges = [];
   List<AiExchange> get exchanges => List.unmodifiable(_exchanges);
 
@@ -43,10 +44,14 @@ class BookGenerationController extends ChangeNotifier {
     try {
       final connection = await ai.connectionForProfile(profileId);
       if (_closed || request != _request) return;
+      final settings = routing.generationFor(AiNarrativeTask.bookCreator);
+      final guard = AiGenerationGuard(maxTokens: settings.bookCreatorBudget);
+      _guard = guard;
       final next = await BookGenerator(connection.provider).generate(
         instructions: instructions,
         configuration: connection.configuration,
-        settings: routing.generationFor(AiNarrativeTask.bookCreator),
+        settings: settings,
+        generationGuard: guard,
         source: draft ?? source,
         cancelled: () => _closed || request != _request,
         onAttempt: (value) {
@@ -76,6 +81,7 @@ class BookGenerationController extends ChangeNotifier {
     } finally {
       if (!_closed && request == _request) {
         _refresh?.cancel();
+        _guard = null;
         busy = false;
         notifyListeners();
       }
@@ -85,6 +91,8 @@ class BookGenerationController extends ChangeNotifier {
   void cancel() {
     if (_closed) return;
     _request++;
+    _guard?.abort('Génération annulée.');
+    _guard = null;
     _refresh?.cancel();
     for (final exchange in _exchanges) {
       if (exchange.completedAtUtc == null) exchange.complete(cancelled: true);
@@ -97,6 +105,8 @@ class BookGenerationController extends ChangeNotifier {
   void dispose() {
     _closed = true;
     _request++;
+    _guard?.abort('Génération annulée.');
+    _guard = null;
     _refresh?.cancel();
     for (final exchange in _exchanges) {
       if (exchange.completedAtUtc == null) exchange.complete(cancelled: true);

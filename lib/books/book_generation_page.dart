@@ -242,9 +242,11 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
               if (chosen == null)
                 const Text('Configurez ou sélectionnez un profil IA textuel.'),
               const SizedBox(height: 12),
-              const Text('Les instructions et, en édition, le canon complet '
-                  '(y compris les secrets du Lore) sont envoyés au fournisseur. '
-                  'La génération et ses corrections peuvent être facturées.'),
+              Text('Les instructions et le canon sont envoyés au fournisseur. '
+                  'Une seule requête, budget demandé : '
+                  '${widget.routing.generationFor(AiNarrativeTask.bookCreator).bookCreatorBudget} '
+                  'tokens maximum. Aucune correction automatique. '
+                  'Les tokens déjà générés restent facturables.'),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('bookGenerationInstructions'),
@@ -267,7 +269,7 @@ class _BookGenerationPageState extends State<BookGenerationPage> {
               ),
               if (_controller.busy) ...[
                 const LinearProgressIndicator(),
-                Text('Tentative ${_controller.attempt == 0 ? 1 : _controller.attempt}/3 · '
+                Text('Génération 1/1 · '
                     '${DateTime.now().difference(_controller.startedAt!).inSeconds} s · '
                     '${_controller.exchanges.fold<int>(0, (total, e) => total + e.totalResponseBytes)} octets reçus'),
                 TextButton(onPressed: _viewExchanges,

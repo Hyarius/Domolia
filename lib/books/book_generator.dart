@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../ai/ai_provider.dart';
@@ -15,8 +16,7 @@ class BookGenerationCancelled implements Exception {
 class BookGenerator {
   const BookGenerator(this.provider);
   final AiChatProvider provider;
-  static const maxRepairs = 2;
-  static const responseTimeout = Duration(minutes: 5);
+  static const responseTimeout = Duration(seconds: 45);
 
   Future<BookDefinition> generate({
     required String instructions,
@@ -24,6 +24,7 @@ class BookGenerator {
     required AiTaskGenerationSettings settings,
     BookDefinition? source,
     bool Function()? cancelled,
+    AiGenerationGuard? generationGuard,
     void Function(AiExchange)? onExchange,
     void Function(int attempt)? onAttempt,
   }) async {
@@ -34,86 +35,98 @@ class BookGenerator {
     source?.validate();
     final id = source?.id ?? BookDefinition.freshId();
     final messages = BookGenerationPrompt.build(instructions.trim(), source, id);
-    final config = configuration.withReasoning(settings.effectiveEffort(
-        AiNarrativeTask.bookCreator, configuration.model))
-        .withResponseTimeout(responseTimeout);
+    final budget = settings.bookCreatorBudget;
+    final guard = generationGuard ?? AiGenerationGuard(maxTokens: budget);
+    final transport = provider is AiStructuredJsonProvider
+        ? provider as AiStructuredJsonProvider : null;
+    final streaming = provider is AiStreamingChatProvider
+        ? provider as AiStreamingChatProvider : null;
+    final effort = settings.reasoningEffort == 'auto'
+        ? 'none' : settings.effectiveEffort(AiNarrativeTask.bookCreator, configuration.model);
+    final config = configuration.withReasoning(effort)
+        .withResponseTimeout(responseTimeout)
+        .withGenerationGuard(guard, schema: transport != null &&
+            transport.supportsStructuredJson(configuration)
+            ? BookGenerationPrompt.schema : null);
     void checkCancelled() {
       if (cancelled?.call() == true) throw const BookGenerationCancelled();
+      guard.check();
     }
 
-    for (var attempt = 0; attempt <= maxRepairs; attempt++) {
-      checkCancelled();
-      onAttempt?.call(attempt + 1);
-      final transport = provider is AiStructuredJsonProvider
-          ? provider as AiStructuredJsonProvider : null;
-      final streaming = provider is AiStreamingChatProvider
-          ? provider as AiStreamingChatProvider : null;
-      AiExchange? exchange;
-      int? promptTokens;
-      int? completionTokens;
-      void finish({String? error, bool wasCancelled = false}) {
-        final current = exchange;
-        if (current != null && current.completedAtUtc == null) {
-          current.complete(promptTokens: promptTokens,
-            completionTokens: completionTokens, error: error,
-            cancelled: wasCancelled);
-        }
-      }
-      final String response;
-      try {
-        response = await AiExchangeRecorder().captureDuring(() async {
-          if (transport != null && transport.supportsStructuredJson(config)) {
-            return transport.completeJson(config, messages: messages,
-              schema: BookGenerationPrompt.schema,
-              maxTokens: settings.maxOutputTokens);
-          }
-          if (streaming != null) {
-            final output = StringBuffer();
-            await for (final chunk in streaming.streamChat(config,
-                messages: messages, maxTokens: settings.maxOutputTokens)) {
-              checkCancelled();
-              output.write(chunk.text);
-              promptTokens = chunk.promptTokens ?? promptTokens;
-              completionTokens = chunk.completionTokens ?? completionTokens;
-            }
-            return output.toString();
-          }
-          return provider.complete(config, messages: messages,
-            maxTokens: settings.maxOutputTokens);
-        }, (value) {
-          // A structured-output fallback is another actual HTTP exchange.
-          finish(error: 'Requête remplacée par une tentative de secours.');
-          exchange = value;
-          value.stage = attempt == 0 ? 'book_creator' : 'book_creator_repair_$attempt';
-          onExchange?.call(value);
-        });
-        checkCancelled();
-        finish();
-      } on BookGenerationCancelled {
-        finish(wasCancelled: true);
-        rethrow;
-      } on AiProviderException catch (failure) {
-        finish(error: failure.userMessage, wasCancelled: cancelled?.call() == true);
-        rethrow;
-      } catch (_) {
-        finish(error: 'Échange IA interrompu.', wasCancelled: cancelled?.call() == true);
-        rethrow;
-      }
-      checkCancelled();
-      try {
-        return parse(response, id: id, source: source);
-      } on FormatException catch (error) {
-        if (attempt == maxRepairs) rethrow;
-        if (utf8.encode(response).length > BookDefinition.maxJsonBytes) rethrow;
-        messages
-          ..add(AiMessage(role: 'assistant',
-              content: response.trim().isEmpty ? '(empty)' : response))
-          ..add(AiMessage(role: 'user', content:
-              'Invalid Book: ${error.message}. Correct only the errors. '
-              'Return the complete valid JSON object.'));
+    AiExchange? exchange;
+    int? promptTokens;
+    int? completionTokens;
+    void finish({String? error, bool wasCancelled = false}) {
+      final current = exchange;
+      if (current != null && current.completedAtUtc == null) {
+        current.complete(promptTokens: promptTokens,
+          completionTokens: completionTokens, error: error,
+          cancelled: wasCancelled);
       }
     }
-    throw StateError('Unreachable Book generation state.');
+
+    checkCancelled();
+    guard.start();
+    try {
+      onAttempt?.call(1);
+      final operation = AiExchangeRecorder().captureDuring(() async {
+        if (streaming != null) {
+          final output = StringBuffer();
+          await for (final chunk in streaming.streamChat(config,
+              messages: messages, maxTokens: budget)) {
+            checkCancelled();
+            output.write(chunk.text);
+            if (output.length > budget * 6) {
+              guard.abort('Limite locale de longueur atteinte.');
+              guard.check();
+            }
+            promptTokens = chunk.promptTokens ?? promptTokens;
+            completionTokens = chunk.completionTokens ?? completionTokens;
+            guard.usage(completionTokens);
+          }
+          return output.toString();
+        }
+        // Exactly one call. Invalid JSON never triggers a paid repair.
+        return provider.complete(config, messages: messages, maxTokens: budget);
+      }, (value) {
+        exchange = value;
+        value.stage = 'book_creator';
+        onExchange?.call(value);
+      });
+      final response = await Future.any<String>([
+        operation,
+        guard.abortTrigger.then<String>((_) {
+          checkCancelled();
+          throw const BookGenerationCancelled();
+        }),
+      ]);
+      checkCancelled();
+      if (response.trim().isEmpty) {
+        throw const AiProviderException('Le modèle n’a produit aucun Livre. '
+            'Aucune nouvelle tentative automatique.');
+      }
+      if (response.length > budget * 6) {
+        throw const AiProviderException('Limite locale de longueur atteinte.');
+      }
+      final book = parse(response, id: id, source: source);
+      finish();
+      return book;
+    } on BookGenerationCancelled {
+      finish(wasCancelled: true);
+      rethrow;
+    } on AiProviderException catch (failure) {
+      finish(error: failure.userMessage, wasCancelled: cancelled?.call() == true);
+      rethrow;
+    } on FormatException catch (failure) {
+      finish(error: 'Livre invalide. Aucune correction automatique.');
+      throw FormatException('Format invalide : ' + failure.message +
+          '. Aucun nouvel appel automatique.');
+    } catch (_) {
+      finish(error: 'Échange IA interrompu.', wasCancelled: cancelled?.call() == true);
+      rethrow;
+    } finally {
+      guard.close();
+    }
   }
 
   static BookDefinition parse(String response, {

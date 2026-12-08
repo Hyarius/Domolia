@@ -10,6 +10,82 @@ const defaultAiModel = 'deepseek-v4.1-flash-1017-uncensored';
 const openRouterBaseUrl = 'https://openrouter.ai/api/v1';
 const openRouterDefaultModel = 'openrouter/auto';
 
+/// Local safeguards for one Book generation. HTTP cancellation does not refund
+/// tokens already generated upstream.
+class AiGenerationGuard {
+  AiGenerationGuard({required this.maxTokens,
+    this.maxReasoningChars = 2048,
+    this.firstTextTimeout = const Duration(seconds: 45),
+    this.totalTimeout = const Duration(minutes: 2),
+  });
+
+  final int maxTokens, maxReasoningChars;
+  final Duration firstTextTimeout, totalTimeout;
+  final _abort = Completer<void>();
+  Future<void> get abortTrigger => _abort.future;
+  Timer? _firstText, _deadline;
+  int _reasoningChars = 0, _reasoningFragments = 0, _outputChars = 0;
+  AiProviderException? failure;
+
+  void start() {
+    check();
+    _firstText = Timer(firstTextTimeout, () => abort(
+      'Le modèle ne produit aucun texte exploitable. Génération arrêtée.',
+      kind: AiProviderErrorKind.timeout));
+    _deadline = Timer(totalTimeout, () => abort(
+      'Durée maximale atteinte. Génération arrêtée.',
+      kind: AiProviderErrorKind.timeout));
+  }
+
+  void abort(String message, {AiProviderErrorKind kind = AiProviderErrorKind.provider}) {
+    if (_abort.isCompleted) return;
+    failure = AiProviderException(message, kind: kind);
+    _abort.complete();
+    close();
+  }
+
+  void check() {
+    final error = failure;
+    if (error != null) throw error;
+  }
+
+  void reasoning(String text) {
+    check();
+    if (text.isEmpty) return;
+    _reasoningChars += text.length;
+    _reasoningFragments++;
+    if (_reasoningChars >= maxReasoningChars || _reasoningFragments >= 512) {
+      abort('Le modèle raisonne trop sans produire le Livre. '
+          'Génération arrêtée pour protéger vos crédits.');
+      check();
+    }
+  }
+
+  void content(String text) {
+    check();
+    if (text.trim().isNotEmpty) _firstText?.cancel();
+    _outputChars += text.length;
+    // Character limit is a local safeguard, not a billing estimate.
+    if (_outputChars > maxTokens * 6) {
+      abort('Limite locale de longueur atteinte.');
+      check();
+    }
+  }
+
+  void usage(int? tokens) {
+    check();
+    if (tokens != null && tokens > maxTokens) {
+      abort('Le fournisseur a dépassé le budget de sortie demandé.');
+      check();
+    }
+  }
+
+  void close() {
+    _firstText?.cancel();
+    _deadline?.cancel();
+  }
+}
+
 /// A transport-independent configuration. It must never be logged or included
 /// in exception messages because it contains the user's private API key.
 class AiConfiguration {
@@ -19,6 +95,8 @@ class AiConfiguration {
     required this.apiKey,
     this.reasoningEffort,
     this.responseTimeout,
+    this.generationGuard,
+    this.responseSchema,
   });
 
   final String baseUrl;
@@ -28,15 +106,26 @@ class AiConfiguration {
   final String? reasoningEffort;
   /// Optional task-specific header/body or stream-idle deadline.
   final Duration? responseTimeout;
+  final AiGenerationGuard? generationGuard;
+  final Map<String, Object?>? responseSchema;
 
   AiConfiguration withReasoning(String? effort) => AiConfiguration(
     baseUrl: baseUrl, model: model, apiKey: apiKey, reasoningEffort: effort,
-    responseTimeout: responseTimeout,
+    responseTimeout: responseTimeout, generationGuard: generationGuard,
+    responseSchema: responseSchema,
   );
 
   AiConfiguration withResponseTimeout(Duration timeout) => AiConfiguration(
     baseUrl: baseUrl, model: model, apiKey: apiKey,
     reasoningEffort: reasoningEffort, responseTimeout: timeout,
+    generationGuard: generationGuard, responseSchema: responseSchema,
+  );
+
+  AiConfiguration withGenerationGuard(AiGenerationGuard guard,
+      {Map<String, Object?>? schema}) => AiConfiguration(
+    baseUrl: baseUrl, model: model, apiKey: apiKey,
+    reasoningEffort: reasoningEffort, responseTimeout: responseTimeout,
+    generationGuard: guard, responseSchema: schema,
   );
 }
 
@@ -446,6 +535,14 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
   final http.Client _client;
   final AiExchangeRecorder? diagnostics;
 
+  Map<String, Object?> _reasoningParameters(AiConfiguration config) {
+    final effort = config.reasoningEffort;
+    if (effort == null || Uri.parse(config.baseUrl).host != 'openrouter.ai') {
+      return const {};
+    }
+    return {'reasoning': effort == 'none' ? {'enabled': false} : {'effort': effort}};
+  }
+
   Future<dynamic> _request(
     AiConfiguration configuration,
     String path, {
@@ -712,7 +809,10 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     }
 
     final base = validatedAiBaseUrl(configuration.baseUrl);
-    final request = http.Request('POST', Uri.parse('$base/chat/completions'))
+    final guard = configuration.generationGuard;
+    guard?.check();
+    final request = http.AbortableRequest('POST', Uri.parse('$base/chat/completions'),
+        abortTrigger: guard?.abortTrigger)
       ..followRedirects = false
       ..headers['Authorization'] = 'Bearer ${configuration.apiKey.trim()}'
       ..headers['Accept'] = 'text/event-stream'
@@ -722,6 +822,12 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         'stream': true,
         'stream_options': {'include_usage': true},
         'max_tokens': maxTokens,
+        ..._reasoningParameters(configuration),
+        if (configuration.responseSchema != null) 'response_format': {
+          'type': 'json_schema',
+          'json_schema': {'name': 'domolia_book', 'strict': true,
+            'schema': configuration.responseSchema},
+        },
         'messages': [
           for (final item in messages)
             {'role': item.role, 'content': item.content},
@@ -742,12 +848,17 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         configuration.responseTimeout ?? const Duration(seconds: 25),
       );
       exchange.statusCode = response.statusCode;
+      guard?.check();
+    } on AiProviderException {
+      rethrow;
     } on TimeoutException {
+      guard?.check();
       throw AiProviderException(
         'Aucune réponse du fournisseur sous ${(configuration.responseTimeout ?? const Duration(seconds: 25)).inSeconds} s. Vérifiez le réseau ou réessayez.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {
+      guard?.check();
       throw const AiProviderException(
         'Connexion au fournisseur impossible. Vérifiez le réseau et l’URL.',
         kind: AiProviderErrorKind.network,
@@ -788,6 +899,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
           .transform(utf8.decoder)
           .transform(const LineSplitter())
           .timeout(configuration.responseTimeout ?? const Duration(seconds: 75))) {
+        guard?.check();
         if (!line.startsWith('data:')) continue;
         final data = line.substring(5).trim();
         if (data == '[DONE]') {
@@ -813,6 +925,8 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         }
         final usage = parsed['usage'];
         if (usage is Map<String, dynamic>) {
+          guard?.usage(usage['completion_tokens'] is int
+              ? usage['completion_tokens'] as int : null);
           yield AiStreamChunk(
             promptTokens: usage['prompt_tokens'] is int
                 ? usage['prompt_tokens'] as int : null,
@@ -829,8 +943,19 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         }
         final delta = first['delta'];
         if (delta is! Map<String, dynamic>) continue;
+        final reasoning = delta['reasoning'] ?? delta['reasoning_content'];
+        if (reasoning is String) guard?.reasoning(reasoning);
+        final details = delta['reasoning_details'];
+        if (reasoning is! String && details is List) {
+          for (final item in details) {
+            if (item is Map && item['text'] is String) {
+              guard?.reasoning(item['text'] as String);
+            }
+          }
+        }
         final text = delta['content'];
         if (text is String && text.isNotEmpty) {
+          guard?.content(text);
           receivedText += text.length;
           if (receivedText > 131072) {
             throw const AiProviderException('Réponse du modèle trop longue.');
@@ -838,6 +963,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
           yield AiStreamChunk(text: text);
         }
       }
+      guard?.check();
       if (!done) {
         throw const AiProviderException(
           'Le flux IA s’est interrompu avant la fin de la réponse.',
@@ -850,11 +976,13 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     } on AiProviderException {
       rethrow;
     } on TimeoutException {
+      guard?.check();
       throw AiProviderException(
         'Le flux IA ne répond plus depuis ${(configuration.responseTimeout ?? const Duration(seconds: 75)).inSeconds} s.',
         kind: AiProviderErrorKind.timeout,
       );
     } catch (_) {
+      guard?.check();
       throw const AiProviderException(
         'Connexion interrompue pendant la génération. Réessayez.',
         kind: AiProviderErrorKind.network,

@@ -62,6 +62,11 @@ Optional collections may be empty; do not copy the example entities.
 For edits, preserve all unrelated values and stable entity IDs. Remove
 entities only when requested, and remove their obsolete references.
 Return exactly one complete JSON object, no Markdown or explanation.
+Start immediately with the opening JSON brace. Do not output planning or
+analysis. Keep the scope concise: only necessary lore, short descriptions,
+no duplicated details. Prefer empty optional fields over invented filler.
+For new books, use only a few essential characters, places and events unless
+the user explicitly requires more. Complete the JSON within the output budget.
 Use every field shown in the example, including empty strings, arrays and
 nulls. No additional keys. Format domolia.book, version 3, id "$id",
 cover null, extensions {}. The app owns the Book identity and cover.
