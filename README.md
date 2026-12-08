@@ -1,24 +1,17 @@
-# Domolia V3
+# Domolia 3 — infrastructure V1
 
-Retour à Flutter/Dart, comme la V1. Cette première version est exclusivement un client textuel OpenRouter.
+Reprise du code Flutter de Domolia V1 (7b63e7e3579d). L'infrastructure V1 est conservée : profils IA chiffrés, client OpenAI-compatible et ChatGPT, catalogue, test de connexion, logs, mise à jour Android et publication signée.
 
-- Saisir une clé API OpenRouter et un identifiant de modèle (par défaut openrouter/auto).
-- Les paramètres sont enregistrés dans Flutter Secure Storage (Android Keystore).
-- Envoyer des messages, lire les réponses brutes et recommencer une conversation.
-- Le contexte complet est envoyé à chaque tour ; pas de prompt système, d'image, de Markdown, de JSON narratif ni d'outil.
-- La conversation reste en mémoire pendant la session. En cas d'échec, le brouillon et le contexte confirmé sont conservés.
-- Les appels utilisent HTTPS, sans streaming pour cette première étape. Les réponses tronquées sont signalées.
-- Les messages sont transmis à OpenRouter et au fournisseur du modèle ; des frais peuvent s'appliquer.
+La bibliothèque simplifiée stocke uniquement un titre et une conversation brute par livre. Aucun moteur narratif, formatage, image, outil ni prompt système ajouté par l'application. Les données des anciens livres ne sont ni lues ni supprimées : le nouveau fichier de bibliothèque est distinct. L'identifiant Android V1 est conservé pour retrouver les profils sécurisés et la signature permanente. Le canal de mise à jour V3 est initialisé depuis le canal de compilation, indépendamment de l'ancien canal.
 
-## Développement
-
+## Vérification
 ```sh
-flutter create --no-pub --platforms=android --org=fr.domolia.v3 --project-name=domolia .
-python3 tool/configure_android.py
+flutter create --no-pub --platforms=android --org=fr.domolia --project-name=domolia .
+python3 tool/configure_android_updates.py
+python3 tool/install_launcher_icon.py
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug
 ```
 
-La préversion Android utilise un identifiant distinct de la V1 et de la V2 pour ne pas écraser leurs données. Les tests simulent les appels IA : un essai avec une clé réelle demeure nécessaire.
+Ouvrir Paramètres > Intelligence artificielle. Un nouveau profil OpenRouter peut être créé sans réutiliser une clé d'un autre fournisseur. Renseigner la clé, charger le catalogue, choisir un modèle et tester la connexion (appel potentiellement facturé). Ouvrir un livre puis envoyer un message. Le mode streaming réutilise le transport V1. Les tours ne sont enregistrés que lorsqu'une réponse complète a été reçue et sauvegardée. Les tests utilisent des fournisseurs simulés, pas de clé réelle.

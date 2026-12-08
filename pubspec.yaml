@@ -1,18 +1,36 @@
 name: domolia
-description: Conversation textuelle OpenRouter.
+description: Bibliothèque de conversations IA pour Android.
 publish_to: none
 version: 3.0.0+1
+
 environment:
   sdk: '>=3.13.0 <4.0.0'
+
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  url_launcher: ^6.3.2
+  crypto: ^3.0.6
+  jose: ^0.3.5+2
+  path_provider: ^2.1.6
+  # Android 2.3.x JNI lookup fails in release on some devices.
+  # Keep the known working platform-channel variant until release-tested.
+  path_provider_android: 2.2.23
+  path: ^1.9.1
+  file_picker: ^10.3.3
+  shared_preferences: ^2.5.4
   flutter_secure_storage: ^10.3.4
   http: ^1.6.0
   material_ui: ^1.11.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/domolia_emblem.png
