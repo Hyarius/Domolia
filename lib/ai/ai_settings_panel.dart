@@ -106,15 +106,15 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
         builder: (_) => _ProfileNameDialog(initialName: initialName),
       );
 
-  Future<void> _createProfile() async {
+  Future<void> _createProfile({bool openRouter = false}) async {
     if (widget.controller.busy) return;
-    final name = await _askForName();
+    final name = await _askForName(initialName: openRouter ? 'OpenRouter' : null);
     if (name == null || !mounted) return;
     if (widget.controller.selectedKind == AiProviderKind.customAi &&
         !await _save()) {
       return;
     }
-    if (await widget.controller.createProfile(name) && mounted) {
+    if (await widget.controller.createProfile(name, openRouter: openRouter) && mounted) {
       _reloadFields();
     }
   }
@@ -423,9 +423,15 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
           children: [
             TextButton.icon(
               key: const ValueKey('aiAddProfile'),
-              onPressed: controller.busy ? null : _createProfile,
+              onPressed: controller.busy ? null : () => _createProfile(),
               icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
               label: const Text('Ajouter un profil'),
+            ),
+            TextButton.icon(
+              key: const ValueKey('aiAddOpenRouter'),
+              onPressed: controller.busy ? null : () => _createProfile(openRouter: true),
+              icon: const Icon(Icons.bolt_outlined, size: 20),
+              label: const Text('OpenRouter'),
             ),
             PopupMenuButton<String>(
               key: const ValueKey('aiProfileActions'),
@@ -775,7 +781,7 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
                 autocorrect: false,
                 decoration: const InputDecoration(
                   labelText: 'Adresse du fournisseur (HTTPS)',
-                  hintText: 'https://api.openuncensored.com/v1',
+                  hintText: 'https://openrouter.ai/api/v1',
                 ),
               ),
               const SizedBox(height: DomoliaSpacing.field),
@@ -788,9 +794,9 @@ class _AiSettingsPanelState extends State<AiSettingsPanel> {
                 enableSuggestions: false,
                 decoration: InputDecoration(
                   labelText: 'Clé API',
-                  hintText: c.hasKey ? 'Clé déjà enregistrée' : 'ou-…',
+                  hintText: c.hasKey ? 'Clé déjà enregistrée' : 'Clé fournie par votre service',
                   helperText: c.hasKey
-                      ? 'Laissez vide pour conserver la clé actuelle.'
+                      ? 'Clé conservée si le domaine reste identique.'
                       : 'Votre clé reste sur cet appareil.',
                   suffixIcon: const Icon(Icons.lock_outline),
                 ),

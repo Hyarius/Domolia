@@ -7,6 +7,8 @@ import 'ai_diagnostics.dart';
 
 const defaultAiBaseUrl = 'https://api.openuncensored.com/v1';
 const defaultAiModel = 'deepseek-v4.1-flash-1017-uncensored';
+const openRouterBaseUrl = 'https://openrouter.ai/api/v1';
+const openRouterDefaultModel = 'openrouter/auto';
 
 /// A transport-independent configuration. It must never be logged or included
 /// in exception messages because it contains the user's private API key.
@@ -492,9 +494,88 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
       throw const AiProviderException('Réponse du fournisseur trop volumineuse.');
     }
     try {
-      return jsonDecode(utf8.decode(response.bodyBytes));
+      final body = utf8.decode(response.bodyBytes);
+      // Some compatible gateways return SSE even for stream: false. Normalize
+      // that response locally rather than exposing the protocol to the story.
+      if (path == 'chat/completions' &&
+          ((response.headers['content-type'] ?? '').contains('text/event-stream') ||
+              body.trimLeft().startsWith('data:') ||
+              body.trimLeft().startsWith(':'))) {
+        return _decodeUnexpectedSse(body);
+      }
+      return jsonDecode(body);
+    } on AiProviderException {
+      rethrow;
     } catch (_) {
       throw const AiProviderException('Réponse JSON invalide du fournisseur IA.');
+    }
+  }
+
+  // OpenRouter sends a usage-only chunk before [DONE] and can report errors
+  // inside HTTP 200 responses. Never return an incomplete narrative as success.
+  static Map<String, dynamic> _decodeUnexpectedSse(String body) {
+    final text = StringBuffer();
+    String? finishReason;
+    var done = false;
+    for (final line in const LineSplitter().convert(body)) {
+      if (!line.startsWith('data:')) continue;
+      final data = line.substring(5).trim();
+      if (data.isEmpty) continue;
+      if (data == '[DONE]') {
+        done = true;
+        break;
+      }
+      final parsed = jsonDecode(data);
+      if (parsed is! Map<String, dynamic>) {
+        throw const AiProviderException('Flux IA mal formé.');
+      }
+      if (parsed['error'] != null) {
+        throw AiProviderException(
+          'Le fournisseur a interrompu la génération.',
+          kind: _isExplicitRefusal(parsed)
+              ? AiProviderErrorKind.refused : AiProviderErrorKind.provider,
+        );
+      }
+      final choices = parsed['choices'];
+      if (choices is! List || choices.isEmpty) continue;
+      final choice = choices.first;
+      if (choice is! Map<String, dynamic>) continue;
+      if (choice['finish_reason'] is String) {
+        finishReason = choice['finish_reason'] as String;
+      }
+      final delta = choice['delta'];
+      if (delta is Map && delta['content'] is String) {
+        text.write(delta['content']);
+        if (text.length > 131072) {
+          throw const AiProviderException('Réponse du modèle trop longue.');
+        }
+      }
+    }
+    if (!done) {
+      throw const AiProviderException('Flux IA interrompu avant sa fin.');
+    }
+    _validateFinishReason(finishReason);
+    return {
+      'choices': [
+        {'message': {'content': text.toString()}, 'finish_reason': finishReason},
+      ],
+    };
+  }
+
+  static void _validateFinishReason(String? reason) {
+    if (reason == 'content_filter') {
+      throw const AiProviderException(
+        'Le fournisseur a filtré la réponse (content_filter).',
+        kind: AiProviderErrorKind.refused,
+      );
+    }
+    if (reason == 'length') {
+      throw const AiProviderException(
+        'La réponse du modèle a été tronquée par sa limite de sortie.',
+      );
+    }
+    if (reason == 'error') {
+      throw const AiProviderException('Le fournisseur a interrompu la génération.');
     }
   }
 
@@ -510,6 +591,9 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
           item['id'] is String &&
           item['available'] != false &&
           (item['modality'] == null || item['modality'] == 'text')) {
+        final architecture = item['architecture'];
+        final outputs = architecture is Map ? architecture['output_modalities'] : null;
+        if (outputs is List && !outputs.contains('text')) continue;
         final id = item['id'] as String;
         if (id.isNotEmpty) ids.add(id);
       }
@@ -588,6 +672,8 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         (choice['message'] as Map<String, dynamic>)['content'] is! String) {
       throw const AiProviderException('Réponse de chat invalide.');
     }
+    _validateFinishReason(choice['finish_reason'] is String
+        ? choice['finish_reason'] as String : null);
     final content = ((choice['message'] as Map<String, dynamic>)['content'] as String).trim();
     if (content.isEmpty) {
       throw const AiProviderException('Le modèle a retourné une réponse vide.');
@@ -678,9 +764,14 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
     var done = false;
     String? finishReason;
     var receivedText = 0;
+    var totalBytes = 0;
     try {
       await for (final line in response.stream
           .map((bytes) {
+            totalBytes += bytes.length;
+            if (totalBytes > 2 * 1024 * 1024) {
+              throw const AiProviderException('Flux IA trop volumineux.');
+            }
             exchange.addRawResponse(bytes);
             return bytes;
           })
@@ -691,7 +782,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         final data = line.substring(5).trim();
         if (data == '[DONE]') {
           done = true;
-          continue;
+          break;
         }
         if (data.isEmpty || done) continue;
         if (data.length > 131072) {
@@ -750,16 +841,9 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
           'Le flux IA s’est interrompu avant la fin de la réponse.',
         );
       }
-      if (finishReason == 'content_filter') {
-        throw const AiProviderException(
-          'Le fournisseur a filtré la réponse (content_filter).',
-          kind: AiProviderErrorKind.refused,
-        );
-      }
-      if (finishReason == 'length') {
-        throw const AiProviderException(
-          'La réponse du modèle a été tronquée par sa limite de sortie.',
-        );
+      _validateFinishReason(finishReason);
+      if (receivedText == 0) {
+        throw const AiProviderException('Le modèle a retourné une réponse vide.');
       }
     } on AiProviderException {
       rethrow;
@@ -886,7 +970,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
         .timeout(const Duration(seconds: 75))) {
       if (!line.startsWith('data:')) continue;
       final data = line.substring(5).trim();
-      if (data == '[DONE]') { done = true; continue; }
+      if (data == '[DONE]') { done = true; break; }
       if (done || data.isEmpty) continue;
       if (data.length > 131072) {
         throw const AiProviderException('Événement IA trop volumineux.');
@@ -948,17 +1032,7 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
       if (!done) {
         throw const AiProviderException('Flux IA incomplet : outils non exécutés.');
       }
-      if (finishReason == 'content_filter') {
-        throw const AiProviderException(
-          'Le fournisseur a filtré la réponse (content_filter).',
-          kind: AiProviderErrorKind.refused,
-        );
-      }
-      if (finishReason == 'length') {
-        throw const AiProviderException(
-          'La réponse du modèle a été tronquée par sa limite de sortie.',
-        );
-      }
+      _validateFinishReason(finishReason);
     } on AiProviderException {
       rethrow;
     } on TimeoutException {

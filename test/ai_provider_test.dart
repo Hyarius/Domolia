@@ -13,6 +13,66 @@ const settings = AiConfiguration(
 );
 
 void main() {
+
+  test('OpenRouter SSE returned for a nonstream request becomes plain text', () async {
+    const config = AiConfiguration(
+      baseUrl: openRouterBaseUrl,
+      model: openRouterDefaultModel,
+      apiKey: 'test-key',
+    );
+    final provider = OpenAiCompatibleChatProvider(
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/v1/chat/completions');
+        expect(jsonDecode(request.body)['stream'], false);
+        return http.Response(
+          ': OPENROUTER PROCESSING\n\n'
+          'data: {"choices":[{"delta":{"content":"Bonjour "}}]}\n\n'
+          'data: {"choices":[{"delta":{"content":"à tous"},"finish_reason":"stop"}]}\n\n'
+          'data: {"choices":[],"usage":{"prompt_tokens":12}}\n\n'
+          'data: [DONE]\n\n',
+          200,
+          headers: {'content-type': 'text/event-stream; charset=utf-8'},
+        );
+      }),
+    );
+    expect(await provider.complete(config, messages: const [
+      AiMessage(role: 'user', content: 'Salut'),
+    ]), 'Bonjour à tous');
+  });
+
+  test('OpenRouter streaming preserves text and final usage', () async {
+    final provider = OpenAiCompatibleChatProvider(
+      client: MockClient((_) async => http.Response(
+        ': OPENROUTER PROCESSING\r\n\r\n'
+        'data: {"choices":[{"delta":{"content":"Salut"}}]}\r\n\r\n'
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}],'
+        '"usage":{"prompt_tokens":4,"completion_tokens":1}}\r\n\r\n'
+        'data: [DONE]\r\n\r\n',
+        200, headers: {'content-type': 'text/event-stream'},
+      )),
+    );
+    final chunks = await provider.streamChat(settings, messages: const [
+      AiMessage(role: 'user', content: 'Bonjour'),
+    ]).toList();
+    expect(chunks.map((chunk) => chunk.text).join(), 'Salut');
+    expect(chunks.last.completionTokens, 1);
+  });
+
+  test('A partial SSE response and finish_reason error are rejected', () async {
+    for (final tail in ['', 'data: {"choices":[{"finish_reason":"error"}]}\n\n'
+        'data: [DONE]\n\n']) {
+      final provider = OpenAiCompatibleChatProvider(
+        client: MockClient((_) async => http.Response(
+          'data: {"choices":[{"delta":{"content":"Partiel"}}]}\n\n$tail',
+          200, headers: {'content-type': 'text/event-stream'},
+        )),
+      );
+      await expectLater(provider.complete(settings, messages: const [
+        AiMessage(role: 'user', content: 'Bonjour'),
+      ]), throwsA(isA<AiProviderException>()));
+    }
+  });
+
   test('OpenAI transport uses TLS, bearer auth and a short non-streamed chat', () async {
     final provider = OpenAiCompatibleChatProvider(client: MockClient((request) async {
       expect(request.method, 'POST');

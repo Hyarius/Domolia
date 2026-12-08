@@ -146,7 +146,7 @@ class AiConnectionController extends ChangeNotifier {
     }
   }
 
-  Future<bool> createProfile(String input) async {
+  Future<bool> createProfile(String input, {bool openRouter = false}) async {
     if (_closed || busy) return false;
     final name = _validName(input);
     if (name == null) return false;
@@ -160,8 +160,8 @@ class AiConnectionController extends ChangeNotifier {
       final created = AiProfile(
         id: id,
         name: name,
-        baseUrl: defaultAiBaseUrl,
-        model: defaultAiModel,
+        baseUrl: openRouter ? openRouterBaseUrl : defaultAiBaseUrl,
+        model: openRouter ? openRouterDefaultModel : defaultAiModel,
         apiKey: '',
       );
       final next = [..._profiles, created];
@@ -488,7 +488,12 @@ class AiConnectionController extends ChangeNotifier {
               (rawModel.isEmpty || isImageModel(rawModel))
           ? '' : validatedAiModel(selectedModel);
       final current = selectedProfile;
-      final key = newKey.trim().isNotEmpty ? newKey.trim() : current.apiKey;
+      // A blank key retains credentials only for the same HTTPS origin.
+      // Never send an existing provider's credential to a different host.
+      final sameOrigin = Uri.parse(normalizedUrl).origin ==
+          Uri.parse(current.baseUrl).origin;
+      final key = newKey.trim().isNotEmpty ? newKey.trim() :
+          sameOrigin ? current.apiKey : '';
       final nextProfile = current.copyWith(
         baseUrl: normalizedUrl,
         model: normalizedModel,

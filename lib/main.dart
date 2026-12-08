@@ -1040,7 +1040,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: DomoliaColors.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: DomoliaColors.border),
+                    ),
+                    child: Row(children: [
                     Image.asset('assets/images/domolia_emblem.png',
                       width: 64, height: 64, semanticLabel: 'Emblème Domolia'),
                     const SizedBox(width: 16),
@@ -1055,7 +1062,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           style: TextStyle(color: DomoliaColors.cream)),
                       ],
                     )),
-                  ]),
+                  ])),
                   const SizedBox(height: DomoliaSpacing.section),
                   const Text('Mes Livres', style: TextStyle(
                     color: DomoliaColors.goldLight, fontSize: 21,

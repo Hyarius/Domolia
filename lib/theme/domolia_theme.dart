@@ -2,16 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// Palette officielle de Domolia, inspirée du bouclier émeraude et or.
 abstract final class DomoliaColors {
-  static const background = Color(0xFF061B10);
-  static const surface = Color(0xFF0D2A1B);
-  static const raisedSurface = Color(0xFF163A25);
-  static const border = Color(0xFF47623E);
-  static const gold = Color(0xFFF6CC69);
-  static const goldLight = Color(0xFFFFE6A5);
-  static const goldDark = Color(0xFFB98932);
-  static const onGold = Color(0xFF132318);
-  static const cream = Color(0xFFF5EDD6);
-  static const muted = Color(0xFFBAC9B4);
+  static const background = Color(0xFF111714);
+  static const surface = Color(0xFF1B2420);
+  static const raisedSurface = Color(0xFF26332D);
+  static const border = Color(0xFF46594E);
+  static const gold = Color(0xFFE6C47E);
+  static const goldLight = Color(0xFFF2DEB1);
+  static const goldDark = Color(0xFFC5A361);
+  static const onGold = Color(0xFF172018);
+  static const cream = Color(0xFFF2EEE6);
+  static const muted = Color(0xFFB5C2B9);
 }
 
 /// Shared spacing scale used by forms and section-based pages.
@@ -40,7 +40,7 @@ abstract final class DomoliaTheme {
         appBarTheme: const AppBarTheme(
           backgroundColor: DomoliaColors.background,
           foregroundColor: DomoliaColors.goldLight,
-          centerTitle: true,
+          centerTitle: false,
           elevation: 0,
         ),
         drawerTheme: const DrawerThemeData(
@@ -51,7 +51,7 @@ abstract final class DomoliaTheme {
             backgroundColor: DomoliaColors.gold,
             foregroundColor: DomoliaColors.onGold,
             minimumSize: const Size.fromHeight(52),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             textStyle: const TextStyle(fontWeight: FontWeight.w700),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -63,7 +63,7 @@ abstract final class DomoliaTheme {
             foregroundColor: DomoliaColors.goldLight,
             side: const BorderSide(color: DomoliaColors.goldDark),
             minimumSize: const Size.fromHeight(52),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             textStyle: const TextStyle(fontWeight: FontWeight.w600),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -90,6 +90,14 @@ abstract final class DomoliaTheme {
               width: 2,
             ),
           ),
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: DomoliaColors.surface,
+          indicatorColor: DomoliaColors.raisedSurface,
+        ),
+        listTileTheme: const ListTileThemeData(
+          iconColor: DomoliaColors.gold,
+          textColor: DomoliaColors.cream,
         ),
         dividerColor: DomoliaColors.border,
         snackBarTheme: const SnackBarThemeData(

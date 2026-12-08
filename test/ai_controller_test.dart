@@ -103,6 +103,23 @@ void main() {
   tearDown(() => controller.dispose());
 
 
+  test('OpenRouter profile starts with its own empty credential', () async {
+    await controller.initialize();
+    await controller.save(defaultAiBaseUrl, defaultAiModel, 'original-key');
+    expect(await controller.createProfile('OpenRouter', openRouter: true), true);
+    expect(controller.baseUrl, openRouterBaseUrl);
+    expect(controller.model, openRouterDefaultModel);
+    expect(controller.hasKey, false);
+    expect(store.stored!.profiles.first.apiKey, 'original-key');
+  });
+
+  test('Changing provider origin never reuses a saved API key', () async {
+    await controller.initialize();
+    await controller.save(defaultAiBaseUrl, defaultAiModel, 'old-key');
+    expect(await controller.save(openRouterBaseUrl, openRouterDefaultModel, ''), true);
+    expect(controller.hasKey, false);
+  });
+
   test('OpenAI image-only profile validates API key without a chat request',
       () async {
     await controller.initialize();
