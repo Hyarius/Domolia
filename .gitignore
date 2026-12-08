@@ -24,5 +24,3 @@ coverage/
 .env
 .env.*
 android/local.properties
-
-node_modules/

@@ -1,83 +1,62 @@
-name: Domolia V2 • Android
+name: Domolia V3 Android
 on:
   push:
-    branches: [feature/domolia-v2, main]
+    branches: [feature/domolia-v3, main]
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  preview:
-    runs-on: ubuntu-24.04
+  build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - run: npm test
-      - run: npm ci --prefix tests/browser && npx --prefix tests/browser playwright install chromium --with-deps
-      - run: node tests/browser/mobile.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - uses: subosito/flutter-action@v2
         with:
-          packages: "platform-tools"
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Compiler et vérifier la signature
+          channel: stable
+          cache: true
+      - run: flutter create --no-pub --platforms=android --org=fr.domolia.v3 --project-name=domolia .
+      - run: python3 tool/configure_android.py
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - name: Configure permanent signing when available
+        id: signing
+        if: github.event_name != 'pull_request'
         env:
-          KEYSTORE_DATA: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          DOMOLIA_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          DOMOLIA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          DOMOLIA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          DOMOLIA_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [[ -n "$KEYSTORE_DATA" ]]; then
-            export DOMOLIA_KEYSTORE="$RUNNER_TEMP/domolia.jks"
-            printf %s "$KEYSTORE_DATA" | base64 -d > "$DOMOLIA_KEYSTORE"
-          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            echo "::error::Le canal publié requiert la clé de signature permanente."
-            exit 1
+          set -euo pipefail
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          bash scripts/build-android.sh
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
+          python3 tool/enable_release_signing.py
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Build APK
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          mkdir -p dist
+          if [[ "$SIGNED" == true ]]; then
+            flutter build apk --release --build-number="$GITHUB_RUN_NUMBER"
+            cp build/app/outputs/flutter-apk/app-release.apk dist/Domolia-V3.apk
+          else
+            flutter build apk --debug --build-number="$GITHUB_RUN_NUMBER"
+            cp build/app/outputs/flutter-apk/app-debug.apk dist/Domolia-V3-debug.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Domolia-V2-preview
-          path: build/android/dist/*.apk
+          name: Domolia-V3-APK
+          path: dist/*.apk
           if-no-files-found: error
-  android-smoke:
-    needs: preview
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: Domolia-V2-preview
-          path: build/android/dist
-      - run: sudo chmod 666 /dev/kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          script: bash scripts/android-smoke.sh
-  publish:
-    needs: [preview, android-smoke]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/domolia-v2'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Domolia-V2-preview
-      - name: Publier la préversion signée
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="domolia-v2-preview-$GITHUB_RUN_NUMBER"
-          gh release create "$tag" Domolia-V2-preview.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Domolia V2 · préversion $GITHUB_RUN_NUMBER" --notes "Préversion Android de la branche feature/domolia-v2 au commit $GITHUB_SHA."
-
