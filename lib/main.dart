@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'ai/openrouter.dart';
 import 'ai/settings.dart';
@@ -279,12 +279,16 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     try {
       await widget.store.write(value);
-      if (mounted) Navigator.of(context).pop(value);
+      if (mounted) {
+        Navigator.of(context).pop(value);
+      }
     } catch (_) {
-      if (mounted) setState(() {
-        _saving = false;
-        _error = 'Impossible d’enregistrer les paramètres de manière sécurisée.';
-      });
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Impossible d’enregistrer les paramètres de manière sécurisée.';
+        });
+      }
     }
   }
 
