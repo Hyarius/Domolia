@@ -251,6 +251,27 @@ void main() {
     await guard.abortTrigger;
   });
 
+  test('OpenUncensored DeepSeek gets an explicit reasoning disable request', () async {
+    final provider = OpenAiCompatibleChatProvider(client: MockClient((req) async {
+      final payload = jsonDecode(req.body) as Map;
+      expect(req.url.host, 'api.openuncensored.com');
+      expect(payload['model'], defaultAiModel);
+      expect(payload['reasoning_effort'], 'none');
+      expect(payload['max_tokens'], 8192);
+      final event = jsonEncode({'choices': [
+        {'delta': {'content': response()}, 'finish_reason': 'stop'},
+      ]});
+      return http.Response.bytes(utf8.encode('data: $event\n\ndata: [DONE]\n\n'),
+        200, headers: {'content-type': 'text/event-stream; charset=utf-8'});
+    }));
+    final book = await BookGenerator(provider).generate(
+      instructions: 'Create', configuration: const AiConfiguration(
+        baseUrl: defaultAiBaseUrl, model: defaultAiModel, apiKey: 'test'),
+      settings: settings,
+    );
+    expect(book.title, source.title);
+  });
+
   test('OpenRouter asks for reasoning disabled and accepts valid JSON after short reasoning', () async {
     final provider = OpenAiCompatibleChatProvider(client: MockClient((req) async {
       final payload = jsonDecode(req.body) as Map;

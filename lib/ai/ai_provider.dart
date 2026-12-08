@@ -537,10 +537,18 @@ class OpenAiCompatibleChatProvider implements AiChatProvider, AiStreamingChatPro
 
   Map<String, Object?> _reasoningParameters(AiConfiguration config) {
     final effort = config.reasoningEffort;
-    if (effort == null || Uri.parse(config.baseUrl).host != 'openrouter.ai') {
-      return const {};
+    if (effort == null) return const {};
+    final host = Uri.parse(config.baseUrl).host;
+    if (host == 'openrouter.ai') {
+      return {'reasoning': effort == 'none' ? {'enabled': false} : {'effort': effort}};
     }
-    return {'reasoning': effort == 'none' ? {'enabled': false} : {'effort': effort}};
+    // OpenUncensored documents reasoning_effort for Chat Completions.
+    // Request it for Book generation; upstream support is not guaranteed,
+    // so the local guard still observes reasoning and aborts a runaway stream.
+    if (host == 'api.openuncensored.com' && config.generationGuard != null) {
+      return {'reasoning_effort': effort};
+    }
+    return const {};
   }
 
   Future<dynamic> _request(
