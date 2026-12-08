@@ -9,6 +9,8 @@ Base : dernière révision Flutter V1, 7b63e7e3579d. Cette branche préserve ses
 - Protection des clés lors du changement de domaine, catalogue filtrant les sorties non textuelles.
 - Normalisation des réponses SSE inattendues, arrêt au marqueur terminal, rejet des réponses tronquées ou en erreur.
 - Tests simulés pour le transport et l'isolation des clés.
+- Bibliothèque avec recherche et tri, lecture plus aérée et largeur de ligne adaptée aux grands écrans.
+- Les réponses tardives d’une génération annulée ne peuvent plus écraser l’état d’une génération relancée. Test de régression ajouté.
 
 ## Suite de reconstruction à valider
 

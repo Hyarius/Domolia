@@ -93,6 +93,22 @@ class _RetryOnceNarrator implements AiChatProvider, AiStreamingChatProvider {
   }
 }
 
+class _DeferredNarrator implements AiChatProvider {
+  final requests = <Completer<String>>[];
+
+  @override
+  Future<List<AiModel>> listModels(AiConfiguration config) async => [];
+
+  @override
+  Future<String> complete(AiConfiguration config, {
+    required List<AiMessage> messages, int maxTokens = 1200,
+  }) {
+    final request = Completer<String>();
+    requests.add(request);
+    return request.future;
+  }
+}
+
 Future<void> _tick() => Future<void>.delayed(const Duration(milliseconds: 20));
 
 void main() {
@@ -243,6 +259,31 @@ void main() {
     expect(chat.timeline.whereType<ChatEntry>().length, 1);
     expect(persisted.whereType<ChatEntry>().length, 1);
     expect(persistedRaw, isEmpty);
+  });
+
+  test('late failure from a cancelled request cannot affect a replacement', () async {
+    final deferred = _DeferredNarrator();
+    final controller = NarrativeChatController(
+      provider: deferred, configuration: () => _config,
+      structuredStreamingEnabled: true,
+    );
+    addTearDown(controller.dispose);
+    final first = controller.send('Je regarde.');
+    await _tick();
+    expect(deferred.requests, hasLength(1));
+    controller.stop();
+    final second = controller.retry();
+    await _tick();
+    expect(deferred.requests, hasLength(2));
+    deferred.requests.first.completeError(const AiProviderException('Ancienne erreur'));
+    await first;
+    expect(controller.busy, true);
+    expect(controller.error, isNull);
+    deferred.requests.last.complete('[NARRATION]\nLa porte s’ouvre.');
+    await second;
+    expect(controller.error, isNull);
+    expect(controller.messages.last.text, 'La porte s’ouvre.');
+    expect(controller.rawGenerations, hasLength(1));
   });
 
   test('stop removes draft and prevents late publication', () async {

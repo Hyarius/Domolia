@@ -31,6 +31,15 @@ class BookLibraryPage extends StatefulWidget {
 }
 
 class _BookLibraryPageState extends State<BookLibraryPage> {
+  final _search = TextEditingController();
+  bool _sortAlphabetically = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -136,7 +145,13 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
     return AnimatedBuilder(
       animation: widget.library,
       builder: (context, _) {
-        final books = widget.library.books;
+        final allBooks = widget.library.books;
+        final query = _search.text.trim().toLowerCase();
+        final books = allBooks.where((book) =>
+            book.title.toLowerCase().contains(query)).toList();
+        if (_sortAlphabetically) {
+          books.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        }
         return SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,6 +165,9 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                       fontSize: 26, fontWeight: FontWeight.bold,
                       color: DomoliaColors.goldLight,
                     )),
+                    const SizedBox(height: 4),
+                    Text('${allBooks.length} ${allBooks.length == 1 ? 'livre' : 'livres'}',
+                      style: const TextStyle(color: DomoliaColors.muted)),
                     const SizedBox(height: DomoliaSpacing.field),
                     Wrap(spacing: 12, runSpacing: 12, children: [
                       FilledButton.icon(
@@ -175,6 +193,31 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                         label: const Text('Importer JSON'),
                       ),
                     ]),
+                    if (allBooks.length > 1) ...[
+                      const SizedBox(height: DomoliaSpacing.field),
+                      Row(children: [
+                        Expanded(child: TextField(
+                          key: const ValueKey('booksSearch'),
+                          controller: _search,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: 'Rechercher un livre',
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _search.text.isEmpty ? null : IconButton(
+                              tooltip: 'Effacer la recherche',
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(_search.clear),
+                            ),
+                          ),
+                        )),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: _sortAlphabetically ? 'Ordre de la bibliothèque' : 'Trier par titre',
+                          icon: Icon(_sortAlphabetically ? Icons.sort_by_alpha : Icons.sort),
+                          onPressed: () => setState(() => _sortAlphabetically = !_sortAlphabetically),
+                        ),
+                      ]),
+                    ],
                     if (widget.library.legacyAvailable) ...[
                       const SizedBox(height: DomoliaSpacing.compact),
                       ListTile(
@@ -213,6 +256,8 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                               ],
                             ),
                           ))
+                        : books.isEmpty && allBooks.isNotEmpty
+                        ? const Center(child: Text('Aucun livre ne correspond à la recherche.'))
                         : books.isEmpty
                         ? Center(child: Padding(
                             padding: const EdgeInsets.all(24),
@@ -274,6 +319,7 @@ class _BookLibraryPageState extends State<BookLibraryPage> {
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
+                                        fontSize: 16,
                                         fontWeight: FontWeight.bold,
                                         color: DomoliaColors.goldLight,
                                       )),

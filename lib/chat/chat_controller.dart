@@ -647,7 +647,6 @@ class NarrativeChatController extends ChangeNotifier {
             if (buffer.length > 131072) {
               failure = const FormatException('Réponse IA trop volumineuse.');
               unawaited(_subscription?.cancel() ?? Future<void>.value());
-    unawaited(_toolSubscription?.cancel() ?? Future<void>.value());
               if (!finished.isCompleted) finished.complete();
             }
           }, onError: (Object e, StackTrace st) {
@@ -657,8 +656,12 @@ class NarrativeChatController extends ChangeNotifier {
             if (!finished.isCompleted) finished.complete();
           }, cancelOnError: true);
       await finished.future;
-      _subscription = null;
-      _done = null;
+      // A stopped generation may finish after a replacement has started.
+      // Do not clear the replacement's subscription or completion handle.
+      if (identical(_done, finished)) {
+        _subscription = null;
+        _done = null;
+      }
       _check(token);
       if (failure != null) throw failure!;
       return buffer.toString();
@@ -735,8 +738,10 @@ class NarrativeChatController extends ChangeNotifier {
       if (!done.isCompleted) done.complete();
     }, cancelOnError: true);
     await done.future;
-    _toolSubscription = null;
-    _done = null;
+    if (identical(_done, done)) {
+      _toolSubscription = null;
+      _done = null;
+    }
     _check(token);
     if (failure != null) throw failure!;
     if (finishReason == 'length' || finishReason == 'content_filter') {
@@ -1096,17 +1101,22 @@ class NarrativeChatController extends ChangeNotifier {
         if (memory != null) unawaited(memory!.analyzePending());
       } catch (e) {
         failure = e;
-        _capture('narrator_structured', before, failure: failure);
+        if (!_closed && token == _generationToken) {
+          _capture('narrator_structured', before, failure: failure);
+        }
         rethrow;
       }
     } on _Cancelled {
       // A cancelled or invalid draft never becomes durable.
     } on AiProviderException catch (failure) {
+      if (_closed || token != _generationToken) return;
       error = failure.userMessage;
       errorKind = failure.kind;
     } on FormatException catch (failure) {
+      if (_closed || token != _generationToken) return;
       error = failure.message;
     } catch (failure, stack) {
+      if (_closed || token != _generationToken) return;
       AppLogger.error('Streaming narratif échoué', component: 'chat',
           error: failure, stackTrace: stack);
       error = 'Réponse structurée invalide ou interrompue. Réessayez.';
@@ -1254,7 +1264,9 @@ class NarrativeChatController extends ChangeNotifier {
           failed = e;
           rethrow;
         } finally {
-          _capture('narrator_raw', before, failure: failed);
+          if (!_closed && token == _generationToken) {
+            _capture('narrator_raw', before, failure: failed);
+          }
         }
       }
       _check(token);
@@ -1328,16 +1340,21 @@ class NarrativeChatController extends ChangeNotifier {
             error: e, stackTrace: stack);
         rethrow;
       } finally {
-        _capture('jsonifier', before, failure: failed, events: additions);
+        if (!_closed && token == _generationToken) {
+          _capture('jsonifier', before, failure: failed, events: additions);
+        }
       }
     } on _Cancelled {
       // A late response is never committed to this or a different session.
     } on AiProviderException catch (failure) {
+      if (_closed || token != _generationToken) return;
       error = failure.userMessage;
       errorKind = failure.kind;
     } on FormatException catch (failure) {
+      if (_closed || token != _generationToken) return;
       error = failure.message;
     } catch (failure, stack) {
+      if (_closed || token != _generationToken) return;
       AppLogger.error('Pipeline narratif échoué', component: 'chat',
           error: failure, stackTrace: stack);
       error = stage == 'jsonifier'

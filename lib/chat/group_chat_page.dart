@@ -567,7 +567,11 @@ class _GroupChatPageState extends State<GroupChatPage> {
                     : ListView.builder(
                         key: const ValueKey('groupChatTranscript'),
                         controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(14, 22, 14, 22),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: MediaQuery.sizeOf(context).width > 760
+                              ? (MediaQuery.sizeOf(context).width - 720) / 2 : 18,
+                          vertical: 24,
+                        ),
                         itemCount: transcript.length,
                         itemBuilder: (context, index) {
                           final entry = transcript[index];
@@ -728,7 +732,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
                     top: BorderSide(color: DomoliaColors.border),
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -1002,7 +1006,7 @@ class _ChatBubble extends StatelessWidget {
         child: Container(
           key: highlighted
               ? ValueKey('chatHighlightedMessage-${entry.id}') : null,
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 22),
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 24),
           decoration: highlighted ? BoxDecoration(
             color: DomoliaColors.goldDark.withValues(alpha: 0.2),
             border: Border.all(color: DomoliaColors.goldDark),
@@ -1012,7 +1016,7 @@ class _ChatBubble extends StatelessWidget {
             key: const ValueKey('chatNarrationText'),
             style: TextStyle(
               color: DomoliaColors.cream,
-              fontSize: 15, height: 1.55,
+              fontSize: 17, height: 1.65,
               fontStyle: entry.inProgress
                   ? FontStyle.italic : FontStyle.normal,
             ),
@@ -1075,7 +1079,7 @@ class _ChatBubble extends StatelessWidget {
                     color: highlighted
                         ? DomoliaColors.goldDark.withValues(alpha: 0.3)
                         : isPlayer
-                        ? const Color(0xFF624E20)
+                        ? const Color(0xFF443C27)
                         : entry.speaker == ChatSpeaker.narrator
                             ? DomoliaColors.surface
                             : DomoliaColors.raisedSurface,
@@ -1098,8 +1102,8 @@ class _ChatBubble extends StatelessWidget {
                     key: const ValueKey('chatBubbleText'),
                     style: TextStyle(
                       color: DomoliaColors.cream,
-                      fontSize: 15,
-                      height: 1.45,
+                      fontSize: 16,
+                      height: 1.55,
                       fontStyle: entry.inProgress
                           ? FontStyle.italic
                           : FontStyle.normal,
