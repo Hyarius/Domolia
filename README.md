@@ -1,27 +1,17 @@
-# Domolia V2
+# Domolia 3 — infrastructure V1
 
-Domolia est une liseuse de fiction interactive pour Android 9 et versions ultérieures. Un Livre définit un univers. Chaque Partie en prend un instantané et conserve sa propre histoire. Le paquet Android est `fr.domolia.editions`.
+Reprise du code Flutter de Domolia V1 (7b63e7e3579d). L'infrastructure V1 est conservée : profils IA chiffrés, client OpenAI-compatible et ChatGPT, catalogue, test de connexion, logs, mise à jour Android et publication signée.
 
-## Première partie
+La bibliothèque simplifiée stocke uniquement un titre et une conversation brute par livre. Aucun moteur narratif, formatage, image, outil ni prompt système ajouté par l'application. Les données des anciens livres ne sont ni lues ni supprimées : le nouveau fichier de bibliothèque est distinct. L'identifiant Android V1 est conservé pour retrouver les profils sécurisés et la signature permanente. Le canal de mise à jour V3 est initialisé depuis le canal de compilation, indépendamment de l'ancien canal.
 
-1. Installer l’APK de préversion. Ouvrir **Réglages** et enregistrer une clé chez le fournisseur choisi.
-2. Choisir les modèles par rôle, ou charger la sélection OpenRouter puis enregistrer. L’envoi d’une initiative déclenche plusieurs appels facturés par le fournisseur. Les compteurs et les coûts déclarés sont accessibles dans **Activité IA**.
-3. Depuis **Bibliothèque**, ouvrir *La dernière levée*, commencer une partie et demander à Alma à quelle heure part le courrier.
-4. Dans **Mémoire**, ouvrir la source d’un fait. Dans **Coulisses**, demander pourquoi le personnage a répondu ainsi. Pour explorer une autre issue, utiliser **Reprendre / modifier**.
-5. Pour son propre univers, choisir **Créer un livre** ou décrire une idée à l’atelier IA. Relire les différences puis enregistrer.
+## Vérification
+```sh
+flutter create --no-pub --platforms=android --org=fr.domolia --project-name=domolia .
+python3 tool/configure_android_updates.py
+python3 tool/install_launcher_icon.py
+flutter pub get
+flutter analyze
+flutter test
+```
 
-## Développement
-
-Le domaine et la présentation sont des modules ES embarqués. La coquille Android fournit le transport HTTPS, Android Keystore et la remise des exports au sélecteur de documents. Aucune clé fournisseur n’est intégrée.
-
-- `npm test` exécute les tests de domaine et de transport.
-- `npm ci --prefix tests/browser`, puis `cd tests/browser && npx playwright install chromium`. Depuis la racine, `node tests/browser/mobile.cjs` exerce le parcours mobile. Une installation de Chromium existante peut être indiquée via `CHROMIUM`.
-- `npm run serve` ouvre la prévisualisation web sur le port 4173. Dans un navigateur les clés restent en mémoire et les appels dépendent du CORS du fournisseur.
-- Avec Java 21, Android SDK Platform 35 et Build Tools 35.0.0, `bash scripts/build-android.sh` produit et vérifie l’APK dans `build/android/dist`. Une compilation locale utilise une clé de préversion locale. Le canal GitHub utilise la clé permanente du dépôt.
-- `bash scripts/android-smoke.sh` installe l’APK sur un appareil ADB et vérifie que la bibliothèque est accessible à l’écran.
-
-## Documents de revue
-
-- [Vision, décisions et diagrammes](docs/v2/conception.md)
-- [Contrats de stockage et comportement de reprise](docs/v2/stockage.md)
-- [Évaluations et limites observées](eval/README.md)
+Ouvrir Paramètres > Intelligence artificielle. Un nouveau profil OpenRouter peut être créé sans réutiliser une clé d'un autre fournisseur. Renseigner la clé, charger le catalogue, choisir un modèle et tester la connexion (appel potentiellement facturé). Ouvrir un livre puis envoyer un message. Le mode streaming réutilise le transport V1. Les tours ne sont enregistrés que lorsqu'une réponse complète a été reçue et sauvegardée. Les tests utilisent des fournisseurs simulés, pas de clé réelle.
