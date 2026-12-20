@@ -1,0 +1,11 @@
+build/
+artifacts/
+node_modules/
+*.keystore
+*.jks
+*.p12
+*.local
+.env
+local.properties
+.idea/
+.DS_Store
