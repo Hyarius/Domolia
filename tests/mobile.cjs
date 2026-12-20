@@ -21,6 +21,7 @@ async function test(){
   try {
     const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'fr-FR'})
     const faults=[]
+    p.on('pageerror',err=>console.error(err.message))
     p.on('pageerror',err=>faults.push(err.message))
     p.setDefaultTimeout(5000)
     await p.addInitScript(()=>{
@@ -37,6 +38,7 @@ async function test(){
           if(op==='image')return reply({file:'0e2b4177-f5ad-452b-87c1-8c37cebc133c.png'})
           if(op==='chat'){
             const system=body.messages[0].content
+            if(system.includes('novel designer'))return reply({text:JSON.stringify({title:'Le phare du nord',genre:'Mystère',art:1,premise:'Une île',hero:'Cartographe',cast:'Une dette',direction:'Faire monter la tension',people:[{name:'Ada',personality:'Vive',appearance:'Chapeau noir',history:'Médecin',voice:'Posée'}]})})
             if(system.includes('art director'))return reply({text:'{"prompt":"A passenger."}'})
             if(system.includes('maintain the memory'))return reply({text:JSON.stringify({summary:'Alma a confié un billet.',cast:[],threads:[]})})
             return reply({text:JSON.stringify({title:'Arrivée',lines:[{speaker:'Alma',text:'Voici le billet.'}],endScene:true,nextTitle:'Le wagon'})})
@@ -59,6 +61,8 @@ async function test(){
     await p.locator('#draft').waitFor()
     await shot('02-chat')
     const press=async()=>{
+      await p.locator('#sheet[open]').waitFor({state:'hidden'})
+      await p.locator('.cast .bubble').first().scrollIntoViewIfNeeded()
       const b=await p.locator('.cast .bubble').first().boundingBox()
       await p.mouse.move(b.x+20,b.y+12);await p.mouse.down()
       await p.locator('#sheet[open]').waitFor()
@@ -93,6 +97,22 @@ async function test(){
     await p.locator('.details').waitFor()
     await shot('04-compact')
     assert.equal(await p.locator('.details img').count(),0)
+    await click('back')
+    await click('generate')
+    await p.locator('#idea').fill('ile, phare, aventure')
+    await p.locator('#author button[type=submit]').click()
+    await p.getByText('Le phare du nord').waitFor()
+    await p.locator('.details button[data-act^="edit:"]').click()
+    assert.equal(await p.locator('.person input').inputValue(),'Ada')
+    await p.locator('.person summary').click()
+    await p.locator('.person textarea').first().fill('Manteau rouge')
+    await p.locator('#edit button[type=submit]').click()
+    await p.locator('.details').waitFor()
+    await click('back')
+    await p.setViewportSize({width:390,height:844})
+    await shot('05-books')
+    await click('generate')
+    await shot('06-author')
     assert.deepEqual(faults,[])
     console.log('Mobile provider handshake, chat, long press, profiles, illustration, recap, reload and editor passed.')
   } finally {await browser.close()}

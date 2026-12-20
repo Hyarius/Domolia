@@ -1,6 +1,7 @@
 package fr.domolia.story;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -38,7 +39,8 @@ import org.json.JSONObject;
 public final class ReaderActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String HOME = ORIGIN + "/index.html";
-    private static final String PICTURE = "[0-9a-f-]{36}[.](png|jpeg|webp)";
+    private static final String PICTURE = Documents.PICTURE;
+    private Documents pending;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Map<String, Provider> calls = new ConcurrentHashMap<>();
     private WebView web;
@@ -125,6 +127,19 @@ public final class ReaderActivity extends Activity {
             JSONObject body = request.getJSONObject("body");
             if (!id.matches("[0-9]{1,12}")) return;
             switch (command) {
+                case "bookIn":
+                case "bookOut":
+                case "import":
+                case "export":
+                    if (pending != null) { reply(id, null, "cancel"); return; }
+                    pending = new Documents(id, command, body, pictures);
+                    try {
+                        startActivityForResult(pending.intent(), Documents.REQUEST);
+                    } catch (RuntimeException e) {
+                        pending = null;
+                        reply(id, null, "storage");
+                    }
+                    return;
                 case "status":
                     reply(id, new JSONObject().put("saved", vault.exists()), null);
                     return;
@@ -154,6 +169,21 @@ public final class ReaderActivity extends Activity {
                     worker.execute(() -> runCall(id, provider, command, body));
             }
         } catch (JSONException ignored) { }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent result) {
+        super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode != Documents.REQUEST || pending == null) return;
+        Documents operation = pending;
+        pending = null;
+        if (resultCode != RESULT_OK || result == null || result.getData() == null) {
+            reply(operation.id, null, "cancel");
+            return;
+        }
+        worker.execute(() -> {
+            try { reply(operation.id, operation.transfer(getContentResolver(), result.getData()), null); }
+            catch (Exception problem) { reply(operation.id, null, operation.writing() ? "storage" : "archive"); }
+        });
     }
 
     private void runCall(String id, Provider provider, String command, JSONObject body) {

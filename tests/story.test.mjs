@@ -86,3 +86,27 @@ test('missing character updates retain previous identities and threads are bound
   assert.deepEqual(data.cast,prior.cast)
   assert.throws(()=>engine.readMemory(JSON.stringify({...memory,threads:Array(20).fill('X')}),prior))
 })
+
+import { bookFile, readBook, generatedBook } from '../app/books.js'
+test('generated or imported books round-trip without local IDs, account settings or runs',()=>{
+  const spec={...samples[0],adult:true,pace:1,apiKey:'never'}
+  const file=bookFile(spec)
+  assert.ok(!JSON.stringify(file).includes('never'))
+  assert.deepEqual(bookFile(readBook(file)),file)
+  const generated=generatedBook(JSON.stringify(file.book),false,4)
+  assert.equal(generated.adult,false)
+  assert.equal(generated.pace,4)
+  const first=engine.begin(generated)
+  const second=engine.begin(generated)
+  generated.people[0].appearance='Changed after launch'
+  assert.notEqual(first.spec.people[0].appearance,generated.people[0].appearance)
+  assert.notEqual(first.id,second.id)
+  assert.equal(body(engine.narratorRequest(first,'','test')).scenario.people[0].name,'Alma')
+})
+test('reject invalid book data, duplicate cast names, invalid pace and unsupported versions',()=>{
+  const file=bookFile(samples[0])
+  assert.throws(()=>readBook({...file,version:52}))
+  assert.throws(()=>readBook({...file,book:{...file.book,pace:-1}}))
+  assert.throws(()=>generatedBook('{}',false,2))
+  assert.throws(()=>readBook({...file,book:{...file.book,people:[{name:'Ada'},{name:'ADA'}]}}))
+})

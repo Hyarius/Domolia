@@ -62,6 +62,7 @@ jobs:
           APK_URL: ${{ steps.apk.outputs.artifact-url }}
         run: echo "[Download Domolia.apk]($APK_URL)" >> "$GITHUB_STEP_SUMMARY"
       - name: Archive UI checks
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mobile-previews
