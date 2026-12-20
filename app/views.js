@@ -66,6 +66,7 @@ export function settings(db, saved, status, back) {
       :button('key','Saisir ma clé API','key')}
       <p class="hint">Clé chiffrée sur cet appareil. La vérification consulte ton solde. Les scènes et les consignes utiles sont envoyées à OpenUncensored lors des générations payantes.</p>
     </section>
+    ${button('logs','Journal IA','list','secondary')}
     <details class="panel"><summary>Modèles d’IA</summary><form id="models" class="stack">
       ${field('text','Narration et résumés',db.models.text,120,0,'deepseek',true)}
       ${field('image','Illustrations',db.models.image,120,0,'chroma',true)}
@@ -82,7 +83,7 @@ export function chat(run, index, draft, working, error, saved) {
   const s = run.scenes[index]
   const history = index < run.scenes.length-1
   const empty = !s.lines.length
-  const busy = working ? `<div class="work"><span class="spinner"></span><span role="status">${e(working)}</span>${control('stop','close','Annuler la demande','plain')}</div>` : ''
+  const busy = working ? `<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>${e(working)} · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>` : ''
   const warning = error ? `<div class="problem" role="alert">${e(error)}${control('dismiss','close','Fermer','plain')}</div>`:''
   const composer = `<form id="composer" class="compose">
     <textarea id="draft" rows="1" maxlength="2400" aria-label="Ma réponse" placeholder="Parler ou agir…">${e(draft)}</textarea>
@@ -90,7 +91,7 @@ export function chat(run, index, draft, working, error, saved) {
   </form>`
   return `<header class="reader">${control('home','back','Retour aux histoires','plain')}
     <button class="readerTitle" data-act="journal"><b>${e(run.spec.title)}</b><small>Scène ${index+1} · ${rhythms[run.pace][0]}</small></button>
-    ${control('journal','book','Scènes et mémoire','plain')+control('rhythm','pace','Régler le rythme','plain')}</header>
+    ${control('logs','list','Journal IA','plain')+control('journal','book','Scènes et mémoire','plain')+control('rhythm','pace','Régler le rythme','plain')}</header>
     <div class="scroll" id="thread"><div class="thread">
       <button data-act="journal" class="sceneart">${art(run.spec.art)}<span>${e(s.title)}</span></button>
       ${bubbles(s)}

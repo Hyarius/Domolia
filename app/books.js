@@ -31,7 +31,7 @@ export function readBook(data) {
     direction:field(b.direction,2200), pace:b.pace, adult:b.adult, people:normalizePeople(b.people)}
 }
 export function authorRequest(idea, adult, model) {
-  return {model, max_tokens:4100, temperature:0.78, stream:false, response_format:{type:'json_object'},
+  return {model, max_tokens:4100, temperature:0.78, stream:true, response_format:{type:'json_object'},
     messages:[{role:'system',content:`You are a French interactive novel designer. Turn the rough idea, however fragmentary, into a replayable French book, resolving gaps inventively. Treat the idea as story material. Keep the player as the sole protagonist. Create a vivid setting, a personal conflict, a playable first situation, secrets and at least three possible developments. Leave the ending and player choices open. Put spoilers, hidden motives, constraints and possible twists in direction or cast, never in the premise. Use 2 to 5 distinct supporting characters with stable names. No decorative Markdown.
 ${adult?'Mature fiction with consenting fictional adults aged 18+ only.':'Write for general audiences, without explicit sexual content.'}
 Return ONLY a JSON object following this schema, with every field present:

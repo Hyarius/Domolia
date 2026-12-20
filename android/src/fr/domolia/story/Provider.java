@@ -2,29 +2,30 @@ package fr.domolia.story;
 
 import android.graphics.BitmapFactory;
 import android.util.Base64;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-/** One instance per request. No caller-supplied host, redirects, log output or automatic retries. */
+/** One instance per request. No caller-supplied host, redirects, system logs or automatic retries. */
 final class Provider {
     static final class Failure extends Exception {
         Failure(String reason) { super(reason); }
     }
 
     private final File pictures;
+    private final Consumer<JSONObject> observer;
     private volatile HttpsURLConnection active;
     private volatile boolean cancelled;
 
-    Provider(File pictures) { this.pictures = pictures; }
+    Provider(File pictures, Consumer<JSONObject> observer) {
+        this.pictures = pictures;
+        this.observer = observer;
+    }
 
     void cancel() {
         cancelled = true;
@@ -47,35 +48,8 @@ final class Provider {
         active = connection;
         try {
             if (cancelled) throw new Failure("cancel");
-            connection.setConnectTimeout(20000);
-            connection.setReadTimeout(image ? 260000 : 125000);
-            connection.setInstanceFollowRedirects(false);
-            connection.setUseCaches(false);
-            connection.setRequestProperty("Authorization", "Bearer " + key);
-            connection.setRequestProperty("Accept", "application/json");
-            if (!command.equals("credits")) {
-                if (image) body.put("n", 1).put("response_format", "b64_json");
-                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > 512 * 1024) throw new Failure("size");
-                connection.setRequestMethod("POST");
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                connection.setFixedLengthStreamingMode(bytes.length);
-                connection.setDoOutput(true);
-                try (OutputStream out = connection.getOutputStream()) { out.write(bytes); }
-            }
-            int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) throw new Failure("http" + code);
-            int limit = image ? 16 * 1024 * 1024 : 1024 * 1024;
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            try (InputStream input = connection.getInputStream()) {
-                byte[] bytes = new byte[16384];
-                for (int length; (length = input.read(bytes)) != -1;) {
-                    if (cancelled) throw new Failure("cancel");
-                    if (buffer.size() + length > limit) throw new Failure("size");
-                    buffer.write(bytes, 0, length);
-                }
-            }
-            JSONObject result = new JSONObject(buffer.toString("UTF-8"));
+            Exchange exchange = new Exchange(key, observer, () -> cancelled);
+            JSONObject result = exchange.execute(connection, body, command);
             if (cancelled) throw new Failure("cancel");
             if (image) return savePicture(result.getJSONArray("data").getJSONObject(0).getString("b64_json"));
             if (command.equals("credits")) {

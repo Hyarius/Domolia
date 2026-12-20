@@ -127,6 +127,7 @@ public final class ReaderActivity extends Activity {
             JSONObject body = request.getJSONObject("body");
             if (!id.matches("[0-9]{1,12}")) return;
             switch (command) {
+                case "traceOut":
                 case "bookIn":
                 case "bookOut":
                 case "import":
@@ -164,7 +165,7 @@ public final class ReaderActivity extends Activity {
                     });
                     return;
                 default:
-                    Provider provider = new Provider(pictures);
+                    Provider provider = new Provider(pictures, event -> trace(id, event));
                     calls.put(id, provider);
                     worker.execute(() -> runCall(id, provider, command, body));
             }
@@ -194,6 +195,9 @@ public final class ReaderActivity extends Activity {
             reply(id, provider.call(command, body, key), null);
         } catch (Provider.Failure problem) { reply(id, null, problem.getMessage()); }
         catch (SocketTimeoutException timeout) { reply(id, null, "timeout"); }
+        catch (java.net.UnknownHostException dns) { reply(id, null, "dns"); }
+        catch (javax.net.ssl.SSLException tls) { reply(id, null, "tls"); }
+        catch (java.net.ConnectException first) { reply(id, null, "connect"); }
         catch (IOException network) { reply(id, null, "network"); }
         catch (Exception invalid) { reply(id, null, "format"); }
         finally { calls.remove(id); }
@@ -240,11 +244,19 @@ public final class ReaderActivity extends Activity {
         });
     }
 
+    private void trace(String id, JSONObject event) {
+        dispatch(id, null, null, event);
+    }
+
     private void reply(String id, JSONObject value, String error) {
+        dispatch(id, value, error, null);
+    }
+
+    private void dispatch(String id, JSONObject value, String error, JSONObject event) {
         runOnUiThread(() -> {
             if (port == null || isDestroyed()) return;
             try {
-                JSONObject result = new JSONObject().put("id", id).put("value", value).put("error", error);
+                JSONObject result = new JSONObject().put("id", id).put("value", value).put("error", error).put("trace", event);
                 port.postMessage(new WebMessage(result.toString()));
             } catch (JSONException | IllegalStateException ignored) { }
         });

@@ -42,14 +42,15 @@ final class Documents {
         this.pictures = pictures;
     }
 
+    private boolean trace() { return "traceOut".equals(operation); }
     private boolean book() { return operation.startsWith("book"); }
-    boolean writing() { return "export".equals(operation) || "bookOut".equals(operation); }
+    boolean writing() { return trace() || "export".equals(operation) || "bookOut".equals(operation); }
 
     Intent intent() {
         Intent picker = new Intent(writing() ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
-        picker.setType(writing() ? (book() ? "application/json" : "application/zip") : "*/*");
-        if (writing()) picker.putExtra(Intent.EXTRA_TITLE, book() ? "Livre.domolia.json" : "Domolia.zip");
+        picker.setType(writing() ? (book() || trace() ? "application/json" : "application/zip") : "*/*");
+        if (writing()) picker.putExtra(Intent.EXTRA_TITLE, trace() ? "Domolia-journal-IA.json" : book() ? "Livre.domolia.json" : "Domolia.zip");
         return picker;
     }
 
@@ -58,7 +59,7 @@ final class Documents {
         if (writing()) {
             try (OutputStream out = resolver.openOutputStream(uri, "wt")) {
                 if (out == null) throw new IOException();
-                if (book()) out.write(request.getJSONObject("document").toString(2).getBytes(StandardCharsets.UTF_8));
+                if (book() || trace()) out.write(request.getJSONObject("document").toString(2).getBytes(StandardCharsets.UTF_8));
                 else exportLibrary(out);
                 return new JSONObject();
             }

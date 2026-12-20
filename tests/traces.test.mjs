@@ -1,0 +1,92 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createLog, scrub} from '../app/traces.js'
+import {authorRequest} from '../app/books.js'
+
+function setup() {
+  let saved=null, clock=1000
+  const store={getItem:()=>saved,setItem:(key,value)=>{saved=value}}
+  return {log:createLog(store,()=>{},()=>clock),restore:()=>createLog(store),json:()=>saved,wait:n=>{clock+=n}}
+}
+test('book streaming separates server response from the first text and app validation',()=>{
+  const {log,wait}=setup()
+  const body=authorRequest('Un signal rouge',false,'deepseek')
+  assert.equal(body.stream,true)
+  const call=log.begin('book','chat',body)
+  wait(450)
+  call.progress({stage:'waiting'})
+  wait(1500)
+  call.progress({stage:'headers',status:200,'X-Request-ID':'id-123','Set-Cookie':'private'})
+  wait(500)
+  call.progress({stage:'receiving',bytes:81,frames:1})
+  wait(300)
+  call.progress({stage:'receiving',bytes:151,frames:2,text:'{"title"',chars:8})
+  assert.equal(call.entry.firstTextMs,2750)
+  assert.equal(call.entry.firstBytesMs,2450)
+  assert.equal(call.entry.headersMs,1950)
+  assert.equal(call.entry.state,'active')
+  wait(900)
+  call.progress({stage:'decode',usage:{total_tokens:151,cost:0.01,extra:'private'},finish_reason:'stop'})
+  call.received({text:'{"title":"Rouge"}'})
+  call.end('book')
+  assert.equal(call.entry.state,'error')
+  assert.equal(call.entry.stage,'validate')
+  assert.equal(call.entry.elapsed,3650)
+  assert.equal(call.entry.headers['X-Request-ID'],'id-123')
+  assert.ok(!JSON.stringify(log.export(true)).includes('private'))
+})
+test('metadata survives interruption without retaining private request or response content',()=>{
+  const {log,restore,json}=setup()
+  const call=log.begin('turn','chat',{messages:[{content:'private prompt'}]})
+  call.progress({stage:'receiving',text:'private response',bytes:42,frames:1})
+  assert.ok(!json().includes('private'))
+  assert.equal(restore().records[0].state,'interrupted')
+  call.progress({stage:'decode',message:'private error'})
+  call.end('http429')
+  assert.ok(!JSON.stringify(log.export()).includes('private'))
+  assert.ok(JSON.stringify(log.export(true)).includes('private error'))
+  assert.ok(!JSON.stringify(restore().export(true)).includes('private'))
+  assert.equal(restore().records[0].error,'http429')
+})
+test('account settings, binary files and known secret formats never enter diagnostics',()=>{
+  const {log}=setup()
+  assert.throws(()=>log.begin('key','key',{key:'test'}))
+  const call=log.begin('image','image',{authorization:'test-secret',api_key:'test-secret',b64_json:'test-secret',prompt:'Hello ou-test-secret'})
+  call.progress({stage:'headers','X-Request-ID':'ou-test-secret','Authorization':'Bearer test-secret'})
+  call.progress({stage:'decode',message:'Bearer test-secret'})
+  call.received({file:'test-secret'})
+  call.end()
+  assert.ok(!JSON.stringify(log.export(true)).includes('test-secret'))
+  assert.ok(!scrub('data:image/png;base64,ZW5jb2RlZA==').includes('ZW5jb2RlZA'))
+  const check=log.begin('credits','credits',{})
+  check.received({balance:5678.98});check.end()
+  assert.ok(!JSON.stringify(log.export()).includes('5678.98'))
+})
+test('bounded history, per-call exports, cancellation, clearing and late events',()=>{
+  const {log,restore}=setup()
+  for(let i=0;i<60;i++){
+    const c=log.begin('turn','chat',{prompt:'x'.repeat(80000)})
+    c.received({text:'y'.repeat(80000)});c.end()
+  }
+  assert.equal(log.records.length,50)
+  assert.ok(JSON.stringify(log.export(true)).length<1100000)
+  const c=log.begin('recap','chat',{})
+  log.clear()
+  assert.equal(log.records.length,1)
+  c.end('cancel')
+  c.progress({stage:'receiving',text:'late'})
+  c.end()
+  const single=log.export(true,c.entry.id)
+  assert.equal(single.records.length,1)
+  assert.equal(single.records[0].state,'cancel')
+  assert.equal(single.records[0].response,undefined)
+  log.clear()
+  assert.equal(restore().records.length,0)
+})
+test('telemetry failure cannot block a call',()=>{
+  const log=createLog({setItem(){throw Error('quota')}},()=>{throw Error('closed')})
+  const c=log.begin('director','chat',{})
+  c.progress({stage:'receiving',bytes:51})
+  c.end('timeout')
+  assert.equal(c.entry.state,'error')
+})

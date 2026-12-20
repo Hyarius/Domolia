@@ -1,3 +1,4 @@
+import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { samples, blank, restore, save, validate, validModel, filePattern } from './library.js'
 import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
@@ -14,6 +15,11 @@ const errors = {
   key:'Saisis ta clé OpenUncensored dans les réglages.',
   vault:'Clé inaccessible. Efface-la puis saisis-la à nouveau.',
   device:'Le service Android est indisponible. Relance Domolia et mets à jour Android System WebView.',
+  dns:'Adresse introuvable. Vérifie le réseau et le DNS.',
+  tls:'La connexion sécurisée a échoué.',
+  connect:'Connexion au serveur refusée.',
+  upstream:'Le fournisseur a interrompu la génération. Consulte le journal IA.',
+  incomplete:'Flux interrompu. Le livre incomplet n’a pas été enregistré.',
   network:'Connexion impossible. Vérifie ton accès Internet.',
   timeout:'La réponse a pris trop de temps. Vérifie tes crédits avant de réessayer.',
   format:'Réponse du modèle illisible. Réessaie ou change de modèle dans les réglages.',
@@ -62,7 +68,7 @@ function render(position='keep') {
   if (page==='home') app.innerHTML=views.home(db)
   if (page==='library') app.innerHTML=views.library(db)
   if (page==='info') app.innerHTML=views.info(item)
-  if (page==='generate') app.innerHTML=heading('Générer un livre')+
+  if (page==='generate') app.innerHTML=heading('Générer un livre','back',control('logs','list','Journal IA','plain'))+
     `<div class="scroll">${ideaForm(idea,saved)}</div>`
   if (page==='edit') app.innerHTML=heading(editing?'Modifier le livre':'Nouveau livre')+
     `<div class="scroll">${editForm(item)}</div>`
@@ -74,6 +80,7 @@ function render(position='keep') {
 }
 function go(next,position='top') { page=next; error=''; render(position) }
 function back() {
+  if (backFromLogs()) return true
   if (sheet.open) { close(); return true }
   if (busy) { notify('Une opération est en cours.'); return true }
   if (page==='home') return false
@@ -83,6 +90,7 @@ function back() {
   return true
 }
 window.domoliaBack=back
+window.addEventListener('cancel-ai',()=>operation?.abort())
 function openRun(r) {
   run=r; index=r.scenes.length-1
   if (index && !r.scenes[index].lines.length) index--
@@ -105,13 +113,23 @@ function activity(text) {
   working=text
   if (page==='chat') render()
 }
-async function request(op, body) {
-  return api(op,body,operation.signal)
+async function request(kind, op, body, accept=value=>value) {
+  const trace=beginTrace(kind,op,body)
+  try {
+    const value=await api(op,body,operation.signal,trace.progress)
+    trace.received(value)
+    const result=await accept(value)
+    trace.end()
+    return result
+  } catch (problem) {
+    trace.end(problem.message || 'unknown')
+    throw problem
+  }
 }
 async function recap() {
   activity('Le narrateur résume la scène…')
-  const result=await request('chat',engine.recapRequest(run,db.models.text))
-  await transaction(()=>engine.finishScene(run,result.text))
+  await request('recap','chat',engine.recapRequest(run,db.models.text),
+    result=>transaction(()=>engine.finishScene(run,result.text)))
 }
 async function send(input) {
   if (run.pending) return recap()
@@ -122,8 +140,8 @@ async function send(input) {
     $('.thread').insertAdjacentHTML('beforeend',`<div class="line mine"><div class="bubble"><span class="by">Moi</span><span class="speech">${e(input)}</span></div></div>`)
     $('#thread').scrollTop=$('#thread').scrollHeight
   }
-  const result=await request('chat',engine.narratorRequest(run,input,db.models.text))
-  const turn=engine.readTurn(result.text)
+  const turn=await request('turn','chat',engine.narratorRequest(run,input,db.models.text),
+    result=>engine.readTurn(result.text))
   await transaction(()=>engine.applyTurn(run,input,turn))
   draft=''
   working=''
@@ -137,10 +155,13 @@ async function illustrate() {
   const current=run.scenes[index]
   const anchor=selected
   activity('Composition de la scène…')
-  const result=await request('chat',engine.directorRequest(run,current,anchor,db.models.text))
+  const payload=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text),
+    result=>engine.pictureRequest(result.text,db.models.image,run.spec.adult))
   activity('Illustration en cours…')
-  const {file}=await request('image',engine.pictureRequest(result.text,db.models.image,run.spec.adult))
-  if (!filePattern.test(file)) throw new Error('picture')
+  const {file}=await request('image','image',payload,result=>{
+    if (!filePattern.test(result.file)) throw new Error('picture')
+    return result
+  })
   try { await transaction(()=>current.pictures.push({anchor,file})) }
   catch (err) { await api('unlink',{file}); throw err }
   return file
@@ -162,8 +183,10 @@ async function checkKey() {
   status={text:'Vérification en cours…'}
   render()
   try {
-    const {balance}=await request('credits',{})
-    if (!Number.isFinite(balance)) throw new Error('format')
+    const {balance}=await request('credits','credits',{},value=>{
+      if (!Number.isFinite(value.balance)) throw new Error('format')
+      return value
+    })
     const amount=balance.toLocaleString('fr-FR',{maximumFractionDigits:4,minimumFractionDigits:2})
     status={good:balance>0,text:'Clé valide · '+amount+' $ US'+(balance<=0?' · Solde épuisé':'')}
   } catch (err) {status={text:describe(err)}}
@@ -171,6 +194,7 @@ async function checkKey() {
 }
 async function action(command) {
   const [op,id]=command.split(':')
+  if (op==='logs'||op==='liveLog') return openLogs(op==='liveLog')
   if (op==='stop') { operation?.abort(); return }
   if (op==='close') { close(); return }
   if (busy) return
@@ -233,10 +257,10 @@ async function action(command) {
       const form=$('#author')
       form.setAttribute('aria-busy','true')
       form.querySelector('button[type=submit]').disabled=true
-      form.insertAdjacentHTML('beforeend',`<div class="work"><span class="spinner"></span><span role="status">Écriture du livre…</span>${control('stop','close','Annuler la demande','plain')}</div>`)
+      form.insertAdjacentHTML('beforeend',`<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>Écriture · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>`)
       form.querySelector('.work').scrollIntoView()
-      const answer=await request('chat',authorRequest(idea.idea,idea.adult,db.models.text))
-      const t=generatedBook(answer.text,idea.adult,idea.pace)
+      const t=await request('book','chat',authorRequest(idea.idea,idea.adult,db.models.text),
+        answer=>generatedBook(answer.text,idea.adult,idea.pace))
       await transaction(()=>db.templates.unshift(t))
       item=t; previous='library'; idea={idea:'',adult:false,pace:2}; go('info')
     } else if (op==='exportBook') {
