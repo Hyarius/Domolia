@@ -32,9 +32,6 @@ export function control(action, name, label, cls='round') {
 export function button(action,label,name,cls='primary') {
   return `<button type="button" class="${cls}" data-act="${e(action)}">${name ? icon(name) : ''}${e(label)}</button>`
 }
-export function art(index) {
-  return `<span aria-hidden="true" class="art a${index}"></span>`
-}
 export function nav(active) {
   return `<nav>${[['home','book','Histoires'],['library','pages','Livres'],['settings','settings','Réglages']]
     .map(([id,img,text]) => `<button data-act="${id}" ${active===id?'aria-current="page"':''}>${icon(img)}${text}</button>`).join('')}</nav>`
@@ -54,14 +51,17 @@ export function slider(value) {
     <div class="row small"><span>Je participe</span><span>Je lis</span></div>
     <p id="paceHint">${rhythms[value][1]}</p></section>`
 }
-export function editForm(t) {
+export function editForm(t, active=false) {
+  const premise=field('premise','Situation de départ',t.premise,4800,4,'Où commence ton histoire ?',true)
+  const briefFirst=active||!!t.brief
   return `<form id="edit" class="pad stack">
-    ${field('title','Titre',t.title,90,0,'Le nom de ton histoire',true)}
-    <fieldset><legend>Couverture</legend><div class="choices">${['Train','Bibliothèque','Cité'].map((name,i) =>
-      `<label><input type="radio" name="art" value="${i}" aria-label="${name}" ${t.art===i?'checked':''}>${art(i)}</label>`).join('')}</div></fieldset>
+    ${active?'<p class="hint">Les corrections s’appliquent aux prochaines réponses de cette histoire. Le livre d’origine et les messages déjà lus restent inchangés.</p>':field('title','Titre',t.title,90,0,'Le nom de ton histoire',true)}
+    ${briefFirst?'':premise}
+    <div>${field('brief','Mon idée de départ',t.brief||'',3600,4,'Les règles de ton univers, le ton et ce que tu veux absolument garder…')}
+    <p class="hint">Ce texte est transmis tel quel à chaque tour et reste prioritaire sur les ajouts de l’IA.</p></div>
+    ${briefFirst?premise:''}
+    ${field('hero','Mon personnage',t.hero,1800,3,'Identité, apparence, rôle…')}
     ${field('genre','Genre',t.genre,40,0,'Polar, romance, fantasy…')}
-    ${field('premise','Situation de départ',t.premise,4800,4,'Où sommes-nous ? Quel événement bouleverse la situation ?',true)}
-    ${field('hero','Mon personnage',t.hero,1800,3,'Identité, apparence, rôle, secrets…')}
     ${field('cast','Liens, secrets et contexte supplémentaire',t.cast,4500,4,'Noms, apparences, liens, motivations…')}
     <div><h3>Personnages préparés</h3><div id="people">${(t.people||[]).map(profileEditor).join('')}</div>
       ${button('addPerson','Ajouter un personnage','plus','text')}</div>
@@ -69,8 +69,7 @@ export function editForm(t) {
     ${slider(t.pace)}
     <label class="toggle"><input id="adult" type="checkbox" ${t.adult?'checked':''}>
       <span><b>Fiction adulte · 18+</b><small>Je confirme avoir 18 ans ou plus. Intimité entre adultes fictifs consentants uniquement.</small></span></label>
-    <button class="primary" type="submit">${icon('check')}Enregistrer le livre</button>
-    <p class="hint">Les changements s’appliqueront aux nouvelles histoires.</p>
+    ${active?'':'<p class="hint">Les changements s’appliqueront aux nouvelles histoires. Ton idée sera incluse dans le fichier JSON du livre.</p>'}
   </form>`
 }
 
@@ -102,7 +101,7 @@ export function ideaForm(data,saved) {
     ${slider(data.pace)}
     <label class="toggle"><input id="adult" type="checkbox" ${data.adult?'checked':''}><span><b>Fiction adulte · 18+</b>
     <small>Je confirme avoir 18 ans ou plus. Uniquement entre adultes fictifs consentants.</small></span></label>
-    <p class="hint">Un appel de texte à OpenUncensored prépare le contexte, ton rôle et les fiches. Tu pourras tout modifier avant de jouer.</p>
+    <p class="hint">Un appel à OpenUncensored prépare le contexte et les personnages. Ton idée restera dans le livre et guidera chaque scène. Tu pourras la modifier avant de jouer.</p>
     ${saved?`<button class="primary" type="submit">${icon('sparkle')}Générer le livre</button>`:button('authorKey','Saisir ma clé API','key')}
     <div id="authorError" role="alert"></div>
   </form>`

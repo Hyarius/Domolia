@@ -39,7 +39,7 @@ fi
 "$tools/aapt2" dump badging "$apk" > "$tmp/info"
 grep -F "package: name='fr.domolia.story'" "$tmp/info"
 grep -F "launchable-activity: name='fr.domolia.story.ReaderActivity'" "$tmp/info"
-for part in classes.dex assets/index.html assets/ui.js assets/story.js assets/covers.webp; do
+for part in classes.dex assets/index.html assets/ui.js assets/story.js assets/traces.js assets/logview.js; do
   unzip -p "$apk" "$part" > "$tmp/part"
   test -s "$tmp/part"
 done

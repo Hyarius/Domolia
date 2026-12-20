@@ -13,7 +13,7 @@ def tap_node(node):
     adb('shell','input','tap',str((x+right)//2),str((y+bottom)//2))
     time.sleep(.6)
 
-def wait_for(label, tap=False, retry_button=None):
+def wait_for(label, tap=False, retry_button=None, match_index=0):
     visible=[]
     for attempt in range(10):
         try:
@@ -29,9 +29,13 @@ def wait_for(label, tap=False, retry_button=None):
                 print('Waiting for the emulator launcher to finish booting',flush=True)
                 tap_node(system_wait)
                 continue
+        index=0
         for node in tree.iter('node'):
             names = (node.get('text',''), node.get('content-desc',''), node.get('class',''))
             if any(label in s for s in names):
+                if index < match_index:
+                    index += 1
+                    continue
                 if tap:
                     tap_node(node)
                 print('Confirmed',label,flush=True)
@@ -51,10 +55,18 @@ def wait_for(label, tap=False, retry_button=None):
 def screenshot(name):
     Path('artifacts/'+name+'.png').write_bytes(adb('exec-out','screencap','-p'))
 
-wait_for('Commencer')
+wait_for('Ta première histoire')
 screenshot('android-home')
-wait_for('Commencer',True)
-wait_for('Alma')
+wait_for('Écrire mon scénario',True)
+wait_for('Nouveau livre',retry_button='Écrire mon scénario')
+wait_for('android.widget.EditText',True)
+adb('shell','input','text','Traverser')
+wait_for('android.widget.EditText',True,match_index=1)
+adb('shell','input','text','Depart')
+wait_for('Enregistrer le livre',True)
+wait_for('Commencer l’histoire',True,retry_button='Enregistrer le livre')
+wait_for('Depart',retry_button='Commencer l’histoire')
+wait_for('Connecter OpenUncensored')
 screenshot('android-chat')
 wait_for('Connecter OpenUncensored',True)
 wait_for('Journal IA',True)
@@ -66,5 +78,6 @@ wait_for('Clé OpenUncensored')
 adb('shell','am','force-stop','fr.domolia.story')
 adb('shell','am','start','-W','-n','fr.domolia.story/.ReaderActivity')
 wait_for('Reprendre',True)
-wait_for('Alma')
+wait_for('Depart',retry_button='Reprendre')
+wait_for('Connecter OpenUncensored')
 print('APK installation, story persistence and native credential dialog passed.')

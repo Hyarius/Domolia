@@ -4,7 +4,6 @@
   "book": {
     "title": "Les feux du nord",
     "genre": "Mystère",
-    "art": 1,
     "pace": 2,
     "adult": false,
     "premise": "Un phare éteint depuis vingt ans envoie un signal de détresse. Le bateau du port a disparu. À marée basse, un sentier de galets mène à l’île.",

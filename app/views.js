@@ -1,34 +1,40 @@
-import { e, art, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
-import { samples } from './library.js'
+import { e, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
 import { rhythms } from './story.js'
 
 function row(spec, action, detail, extra='') {
-  return `<article class="entry"><button class="select" data-act="${action}">${art(spec.art)}
+  return `<article class="entry"><button class="select" data-act="${action}">
     <span><b>${e(spec.title)}</b><small>${e(detail)}${spec.adult?' · 18+':''}</small></span></button>
     ${extra||control(action,'right','Ouvrir','plain')}</article>`
 }
-function poster(spec,action,label,hint) {
-  return `<button data-act="${action}" class="poster">${art(spec.art)}
-    <span class="postertext"><span class="over">${e(hint)}</span><strong>${e(spec.title)}</strong>
-    <span class="start">${label} ${icon('arrow')}</span></span></button>`
+const bookRow = t => row(t,'info:'+t.id,t.genre||'Livre personnel',control('edit:'+t.id,'edit','Modifier','plain'))
+function welcome() {
+  return `<div class="welcome stack">
+    <div><span class="over">Pour commencer</span><h2>Ta première histoire</h2>
+      <p>Décris ce que tu veux vivre. L’IA prépare le décor et les personnages. Tu joues le premier rôle.</p></div>
+    ${button('generate','Générer un livre','sparkle')}
+    ${button('create','Écrire mon scénario','edit','secondary')}
+    ${button('importBook','Importer un livre JSON','upload','text')}
+    </div>`
 }
 export function home(db) {
-  const runs = [...db.runs].sort((a,b) => b.updated - a.updated)
-  const latest = runs.shift()
-  const suggestions = samples.filter(t => t.id !== (latest ? latest.spec.id : 'rail'))
-  return `<header class="brand"><h1>${icon('logo')}Domolia</h1>${button('create','Créer','plus','outline')}</header>
-   <div class="scroll"><div class="pad home">
-    ${latest ? poster(latest.spec,'run:'+latest.id,'Reprendre','Scène '+latest.scenes.length+' · '+latest.scenes.at(-1).title)
-      : poster(samples[0],'sample:rail','Commencer','Mystère')}
-    ${latest ? `<section><div class="row"><h2>Mes histoires</h2></div>
-      ${[latest,...runs].map(r => row(r.spec,'run:'+r.id,'Scène '+r.scenes.length+' · '+r.scenes.at(-1).title,
+  const runs=[...db.runs].sort((a,b)=>b.updated-a.updated)
+  const latest=runs[0]
+  const current=latest?.scenes.at(-1)
+  const line=current?.lines.at(-1)
+  const empty=!latest&&!db.templates.length
+  return `<header class="brand"><h1>${icon('logo')}Domolia</h1>${empty?control('settings','key','Connexion à OpenUncensored','plain'):button('create','Créer','plus','outline')}</header>
+   <div class="scroll"><div class="pad stack home">
+    ${empty?welcome():''}
+    ${latest ? `<section class="resume stack">
+      <div class="row"><span class="over">Scène ${latest.scenes.length}</span>${control('manage:'+latest.id,'more','Options de l’histoire','plain')}</div>
+      <h2>${e(latest.spec.title)}</h2><p>${e(line?.text||current.title)}</p>
+      ${button('run:'+latest.id,'Reprendre','arrow')}</section>`:''}
+    ${runs.length>1 ? `<section><h2>Autres histoires</h2>
+      ${runs.slice(1).map(r=>row(r.spec,'run:'+r.id,'Scène '+r.scenes.length+' · '+r.scenes.at(-1).title,
         control('manage:'+r.id,'more','Options de l’histoire','plain'))).join('')}</section>`:''}
     ${db.templates.length ? `<section><div class="row"><h2>Mes livres</h2>${button('library','Voir tout','','text')}</div>
-      ${db.templates.slice(0,2).map(t => row(t,'info:'+t.id,t.genre||'Livre personnel')).join('')}</section>`:''}
-    <section><div class="row"><h2>À découvrir</h2>${button('library','Tout voir','','text')}</div>
-      <div class="grid">${suggestions.slice(0,2).map(t => `<button class="tile" data-act="info:${t.id}">${art(t.art)}
-      <span class="over">${t.genre}</span><b>${t.title}</b></button>`).join('')}</div>
-    </section>
+      ${db.templates.slice(0,3).map(bookRow).join('')}</section>`:''}
+    ${empty?'':button('generate','Générer un livre','sparkle',latest?'secondary':'primary')}
    </div></div>${nav('home')}`
 }
 
@@ -36,25 +42,24 @@ export function library(db) {
   return `<header class="brand"><h1>Livres</h1>${button('create','Créer','plus','outline')}</header>
     <div class="scroll"><div class="pad library stack">
     <div class="booktools">${button('generate','Générer un livre','sparkle')}${control('importBook','upload','Importer un livre JSON','secondary')}</div>
-    ${db.templates.length ? `<section><h2>Mes livres</h2>
-      ${db.templates.map(t => row(t,'info:'+t.id,t.genre||'Livre personnel',control('edit:'+t.id,'edit','Modifier','plain'))).join('')}</section>`
-    : ''}
-    <section><h2>Prêts à jouer</h2>
-      ${samples.map(t => row(t,'info:'+t.id,t.genre)).join('')}</section></div></div>${nav('library')}`
+    ${db.templates.length ? `<section><h2>Mes livres</h2>${db.templates.map(bookRow).join('')}</section>`
+      : `<p>Tu n’as encore aucun livre. Génère un scénario à partir d’une idée, écris le tien ou importe un fichier JSON.</p>`}
+    </div></div>${nav('library')}`
 }
 export function info(t) {
-  const custom = !t.opening
-  return `${heading('Livre','back',custom?control('remove:'+t.id,'trash','Supprimer','plain'):'')}
+  return `${heading('Livre','back',control('remove:'+t.id,'trash','Supprimer','plain'))}
     <div class="scroll"><article class="pad stack details">
-    <div class="storyart">${art(t.art)}</div>
     <div><span class="over">${e(t.genre || 'Livre')}${t.adult?' · 18+':''}</span><h1>${e(t.title)}</h1></div>
     <p class="synopsis">${e(t.premise)}</p>
-    ${button('sample:'+t.id,'Commencer l’histoire','book')}
-    ${button('edit:'+t.id,custom?'Modifier le livre':'Personnaliser ce livre','edit','secondary')}
-    ${button('exportBook','Exporter le livre en JSON','download','text')}
+    ${button('start:'+t.id,'Commencer l’histoire','book')}
+    ${button('edit:'+t.id,'Modifier le livre','edit','secondary')}
+    ${t.brief?`<section><h3>Mon idée de départ</h3><p>${e(t.brief)}</p>
+      ${button('variant','Repartir de mon idée','retry','text')}</section>`:''}
     ${t.hero?`<section><h3>Mon personnage</h3><p>${e(t.hero)}</p></section>`:''}
     ${t.people?.length?`<section><h3>Personnages</h3><p>${t.people.map(p=>e(p.name)).join(' · ')}</p></section>`:''}
-    <section><h3>Rythme de départ</h3><p>${rhythms[t.pace][0]}</p></section></article></div>`
+    <section><h3>Rythme de départ</h3><p>${rhythms[t.pace][0]}</p></section>
+    ${button('exportBook','Exporter le livre en JSON','download','text')}
+    ${t.brief?'<p class="hint">Le fichier contient aussi ton idée de départ.</p>':''}</article></div>`
 }
 export function settings(db, saved, status, back) {
   return `${back?heading('Réglages'):'<header class="brand"><h1>Réglages</h1></header>'}
@@ -93,7 +98,7 @@ export function chat(run, index, draft, working, error, saved) {
     <button class="readerTitle" data-act="journal"><b>${e(run.spec.title)}</b><small>Scène ${index+1} · ${rhythms[run.pace][0]}</small></button>
     ${control('logs','list','Journal IA','plain')+control('journal','book','Scènes et mémoire','plain')+control('rhythm','pace','Régler le rythme','plain')}</header>
     <div class="scroll" id="thread"><div class="thread">
-      <button data-act="journal" class="sceneart">${art(run.spec.art)}<span>${e(s.title)}</span></button>
+      <button data-act="journal" class="sceneTitle">${e(s.title)}</button>
       ${bubbles(s)}
       ${empty && !working ? `<p class="lead">${e(index ? s.memory.summary : run.spec.premise)}</p>`:''}
       ${!empty && !working && !history && index===0 && s.lines.length<=3 ? '<p class="gesture">Appui long sur une bulle pour voir la fiche ou illustrer la scène.</p>':''}
@@ -107,6 +112,8 @@ export function journal(run, index) {
   const current = run.scenes[index]
   const m = current.memory
   return `<div class="stack"><h2>Scènes</h2>
+    ${button('reframe','Recadrer l’histoire','edit','secondary')}
+    <p class="hint">${run.spec.adult?'Fiction adulte · 18+':'Tout public'} · Ajuste ton idée, ton rôle et les consignes pour la suite.</p>
     <div class="sceneList">${run.scenes.map((s,i) =>
       `<button data-act="scene:${i}" class="${i===index?'here':''}"><span>${i+1}</span>${e(s.title)}${icon('right')}</button>`).join('')}</div>
     <h2>Mémoire en début de scène</h2>

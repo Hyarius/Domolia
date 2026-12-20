@@ -1,8 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as engine from '../app/story.js'
-import { samples, initial, validate } from '../app/library.js'
-const start=()=>engine.begin(samples[0])
+import { blank, initial, validate } from '../app/library.js'
+const template={...blank(),title:'Fixture',genre:'Mystery',premise:'A station',hero:'Passenger',direction:'Listen',
+  people:[{name:'Alma',appearance:'Red',personality:'Quiet',history:'Driver',voice:'Calm'}]}
+const start=()=>{
+  const run=engine.begin(template)
+  engine.applyTurn(run,'',{title:'Quai',lines:[{speaker:'Narrateur',text:'Sur le quai.'},{speaker:'Alma',text:'Bonjour.'}],endScene:false})
+  return run
+}
 const beat = {title:'Quai',lines:[{speaker:'Alma',text:'Code 9943.'}],endScene:true,nextTitle:'À bord'}
 const memory={summary:'Un accord.',cast:[{name:'Alma',appearance:'Bleu',state:'Prudente'}],threads:['Retrouver Lucie']}
 const body=req=>JSON.parse(req.messages[1].content)
@@ -89,7 +95,7 @@ test('missing character updates retain previous identities and threads are bound
 
 import { bookFile, readBook, generatedBook } from '../app/books.js'
 test('generated or imported books round-trip without local IDs, account settings or runs',()=>{
-  const spec={...samples[0],adult:true,pace:1,apiKey:'never'}
+  const spec={...template,adult:true,pace:1,apiKey:'never'}
   const file=bookFile(spec)
   assert.ok(!JSON.stringify(file).includes('never'))
   assert.deepEqual(bookFile(readBook(file)),file)
@@ -104,7 +110,7 @@ test('generated or imported books round-trip without local IDs, account settings
   assert.equal(body(engine.narratorRequest(first,'','test')).scenario.people[0].name,'Alma')
 })
 test('reject invalid book data, duplicate cast names, invalid pace and unsupported versions',()=>{
-  const file=bookFile(samples[0])
+  const file=bookFile(template)
   assert.throws(()=>readBook({...file,version:52}))
   assert.throws(()=>readBook({...file,book:{...file.book,pace:-1}}))
   assert.throws(()=>generatedBook('{}',false,2))
@@ -129,4 +135,50 @@ test('example book is importable and appears in the first narrative context', as
   assert.equal(body(req).scenario.people[0].name,'Margot')
   assert.equal(body(req).instruction,'Open this scene')
   assert.equal(req.response_format.type,'json_object')
+})
+
+test('a new library contains no bundled titles and accepts previous saves without a brief',()=>{
+  const db=initial()
+  assert.deepEqual(db.templates,[])
+  assert.deepEqual(db.runs,[])
+  const {brief,...legacy}={...template,art:1}
+  const restored=readBook({format:'domolia.book',version:1,book:legacy})
+  assert.equal(restored.brief,'')
+  assert.equal(Object.hasOwn(bookFile(restored).book,'art'),false)
+  db.templates.push(legacy)
+  db.runs.push(engine.begin(legacy))
+  assert.doesNotThrow(()=>validate(db))
+  assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,'')
+  db.templates[0].brief='x'.repeat(3601)
+  assert.throws(()=>validate(db))
+})
+
+test('reader brief survives a misleading book, export, compression, corrections and reload',()=>{
+  const original='Les trains sont rares parce que les rails gèlent. Aucune enquête.'
+  const proposed={...template,brief:'Discard this',premise:'A secret strike stops the trains.',pace:4,adult:true}
+  const book=generatedBook(JSON.stringify(proposed),false,0,original)
+  assert.equal(book.brief,original)
+  assert.equal(book.pace,0)
+  assert.equal(book.adult,false)
+  const run=engine.begin(readBook(bookFile(book)))
+  const first=engine.narratorRequest(run,'Je rentre à pied.','test')
+  assert.equal(body(first).originalBrief,original)
+  assert.equal(body(first).action,'Je rentre à pied.')
+  assert.equal(body(first).scenario.genre,template.genre)
+  assert.match(first.messages[0].content,/Respond to the latest action FIRST/)
+  engine.applyTurn(run,'Je rentre à pied.',beat)
+  assert.equal(body(engine.recapRequest(run,'test')).originalBrief,original)
+  engine.finishScene(run,JSON.stringify({...memory,summary:'Une grève.'}))
+  const db=validate(JSON.parse(JSON.stringify({...initial(),templates:[book],runs:[run]})))
+  assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,original)
+  db.runs[0].spec.brief='Les rails ont dégelé.'
+  assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,'Les rails ont dégelé.')
+  assert.equal(db.templates[0].brief,original)
+  assert.throws(()=>generatedBook(JSON.stringify(proposed),false,0,'x'.repeat(3601)))
+})
+
+test('author accepts a deliberately solitary opening without invented supporting characters',()=>{
+  const book=generatedBook(JSON.stringify({...template,people:[]}),false,2,'Je suis seul.')
+  assert.deepEqual(book.people,[])
+  assert.equal(engine.last(engine.begin(book)).lines.length,0)
 })

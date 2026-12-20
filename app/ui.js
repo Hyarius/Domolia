@@ -1,6 +1,6 @@
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
-import { samples, blank, restore, save, validate, validModel, filePattern } from './library.js'
+import { blank, restore, save, validate, validModel, filePattern } from './library.js'
 import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
 import { normalizePeople, bookFile, readBook, authorRequest, generatedBook } from './books.js'
 import * as views from './views.js'
@@ -37,7 +37,7 @@ const describe = err => errors[err.message] || 'La demande a échoué. Vérifie 
 let db, page='home', previous='home', item, run, index=0, draft='', saved=false
 let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false
 let busy=false, idea={idea:'',adult:false,pace:2}
-const find = id => [...db.templates,...samples].find(s=>s.id===id)
+const find = id => db.templates.find(s=>s.id===id)
 function notify(text) {
   const toast = $('#toast')
   clearTimeout(toastTimer)
@@ -70,8 +70,12 @@ function render(position='keep') {
   if (page==='info') app.innerHTML=views.info(item)
   if (page==='generate') app.innerHTML=heading('Générer un livre','back',control('logs','list','Journal IA','plain'))+
     `<div class="scroll">${ideaForm(idea,saved)}</div>`
-  if (page==='edit') app.innerHTML=heading(editing?'Modifier le livre':'Nouveau livre')+
-    `<div class="scroll">${editForm(item)}</div>`
+  if (page==='edit'||page==='reframe') {
+    const active=page==='reframe'
+    app.innerHTML=heading(active?'Recadrer l’histoire':editing?'Modifier le livre':'Nouveau livre')+
+      `<div class="scroll">${editForm(active?{...run.spec,pace:run.pace}:item,active)}</div>
+      <footer><button class="primary" type="submit" form="edit">${icon('check')}${active?'Appliquer à cette histoire':'Enregistrer le livre'}</button></footer>`
+  }
   if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved)
   if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat)
   resizeDraft()
@@ -84,7 +88,7 @@ function back() {
   if (sheet.open) { close(); return true }
   if (busy) { notify('Une opération est en cours.'); return true }
   if (page==='home') return false
-  if (page==='settings' && fromChat) go('chat','bottom')
+  if (page==='reframe'||(page==='settings' && fromChat)) go('chat','bottom')
   else if (['edit','info','generate'].includes(page)) go(previous)
   else go('home')
   return true
@@ -201,7 +205,12 @@ async function action(command) {
   if (op==='back') return back()
   if (op==='home'||op==='library') {fromChat=false; return go(op)}
   if (op==='settings'||op==='connect') {fromChat=op==='connect'; return go('settings')}
-  if (op==='generate') {previous='library'; return go('generate')}
+  if (op==='generate'||op==='variant') {
+    if (op==='variant') idea={idea:item.brief,adult:item.adult,pace:item.pace}
+    previous=page==='home'?'home':'library'
+    return go('generate')
+  }
+  if (op==='reframe') return go('reframe')
   if (op==='addPerson') {
     if (document.querySelectorAll('.person').length>=12) return notify(describe(new Error('people')))
     $('#people').insertAdjacentHTML('beforeend',profileEditor())
@@ -212,9 +221,8 @@ async function action(command) {
   if (op==='create'||op==='edit') {
     if (page!=='info') previous=page
     const base=op==='edit'?find(id):null
-    editing=!!base && !base.opening
+    editing=!!base
     item=base?{...base}:blank()
-    if (base?.opening) {delete item.opening; item.id=engine.newId()}
     return go('edit')
   }
   if (op==='run') return openRun(db.runs.find(r=>r.id===id))
@@ -260,7 +268,7 @@ async function action(command) {
       form.insertAdjacentHTML('beforeend',`<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>Écriture · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>`)
       form.querySelector('.work').scrollIntoView()
       const t=await request('book','chat',authorRequest(idea.idea,idea.adult,db.models.text),
-        answer=>generatedBook(answer.text,idea.adult,idea.pace))
+        answer=>generatedBook(answer.text,idea.adult,idea.pace,idea.idea))
       await transaction(()=>db.templates.unshift(t))
       item=t; previous='library'; idea={idea:'',adult:false,pace:2}; go('info')
     } else if (op==='exportBook') {
@@ -270,7 +278,7 @@ async function action(command) {
       const t=readBook((await api('bookIn')).document)
       item=t; previous='library'; editing=false; go('edit')
       notify('Vérifie le livre avant de l’enregistrer.')
-    } else if (op==='sample') {
+    } else if (op==='start') {
       const r=engine.begin(find(id))
       await transaction(()=>db.runs.unshift(r))
       openRun(r)
@@ -282,8 +290,10 @@ async function action(command) {
       notify('Fiche enregistrée pour cette histoire.')
     } else if (op==='saveTemplate') {
       const form=new FormData($('#edit'))
-      const t={...item,art:Number(form.get('art')),pace:Number($('#pace').value),adult:$('#adult').checked}
-      for (const key of ['title','genre','premise','hero','cast','direction']) t[key]=form.get(key).trim()
+      const active=page==='reframe'
+      const t={...(active?run.spec:item),pace:Number($('#pace').value),adult:$('#adult').checked}
+      if (!active) t.title=form.get('title').trim()
+      for (const key of ['genre','brief','premise','hero','cast','direction']) t[key]=form.get(key).trim()
       t.people=normalizePeople(Array.from(document.querySelectorAll('#people .person')).map(person=>{
         const values=[...person.querySelectorAll('input, textarea')].map(f=>f.value.trim())
         const [name,appearance,personality,history,voice]=values
@@ -291,6 +301,11 @@ async function action(command) {
         return {name,appearance,personality,history,voice}
       }))
       if (!t.title || !t.premise) return notify('Indique un titre et une situation de départ.')
+      if (active) {
+        await transaction(()=>{run.spec=t;run.pace=t.pace;run.updated=Date.now()})
+        go('chat','bottom')
+        return notify('Tes corrections guideront la prochaine réponse.')
+      }
       await transaction(()=>{ db.templates=[t,...db.templates.filter(s=>s.id!==t.id)] })
       item=t; previous='library'; go('info')
     } else if (op==='removeOK') {

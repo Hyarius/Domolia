@@ -1,6 +1,6 @@
 # Domolia
 
-Domolia is an Android reader for French interactive fiction. Play the protagonist while a narrator and a supporting cast respond to your actions. The app ships with three illustrated story openings. They can be read offline. Story generation, book creation and illustrations use the [OpenUncensored API](https://openuncensored.com/docs).
+Domolia is an Android reader for French interactive fiction. Play the protagonist while a narrator and a supporting cast respond to your actions. Your library starts empty. Write or import a book offline, or generate one from a short idea. Generation, narration and scene illustrations use the [OpenUncensored API](https://openuncensored.com/docs).
 
 ## Install a preview
 
@@ -14,7 +14,8 @@ PR previews have temporary signing certificates. Before changing builds, use **R
 ## Books, runs and scenes
 
 - **Livres → Générer un livre** turns a short premise into a reusable book. You can also use **Créer** to write one manually. Edit the cast, context, player role, hidden information, directions, default pace and adult-fiction preference before starting.
-- A book is a UTF-8 JSON document with `format` set to `domolia.book`, `version` set to `1` and a `book` object. See [the example](examples/lighthouse.domolia.json) and [the parser](app/books.js). Import a file with the upload button on the books screen. Review it and save it locally before use. Built-in opening lines belong to the demonstration only.
+- A book is a UTF-8 JSON document with `format` set to `domolia.book`, `version` set to `1` and a `book` object. See [the example](examples/lighthouse.domolia.json) and [the parser](app/books.js). Import a file with the upload button on the books screen. Review it and save it locally before use. Older books with cover indices still load. Existing stories keep their messages and scene illustrations.
+- The optional `brief` contains the reader's starting idea, up to 3,600 characters. It is included in the exported book. The app copies it from reader input, independently of generated text, and sends it with each narration and recap outside the compressed memory. **Repartir de mon idée** opens a new draft and keeps the previous book. In an existing story, tap its title and choose **Recadrer l’histoire** to supply a missing brief or correct the scenario for future turns. This leaves the source book and previous messages intact.
 - Each playthrough starts from its own snapshot. Changes to a book affect future runs. Send dialogue or actions, or press **Continuer** for another passage. Five pacing presets steer the narrator from short exchanges to extended reading. The model may occasionally deviate.
 - Long-press a character bubble to edit appearance, personality, history and voice. Each run stores up to 24 manual profiles independently of the generated summary. The model identifies characters by name, so keep names distinct. The journal includes scene history and editable facts for every subsequent turn.
 - Long-press any dialogue or narration to request an illustration. The director reads that scene, uses the selected line as the focus and receives visual references. It does not receive other transcripts or the cumulative summary. Images are attached to the selected line. Previously generated images are unchanged.
