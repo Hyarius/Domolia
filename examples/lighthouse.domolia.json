@@ -1,0 +1,24 @@
+{
+  "format": "domolia.book",
+  "version": 1,
+  "book": {
+    "title": "Les feux du nord",
+    "genre": "Mystère",
+    "art": 1,
+    "pace": 2,
+    "adult": false,
+    "premise": "Un phare éteint depuis vingt ans envoie un signal de détresse. Le bateau du port a disparu. À marée basse, un sentier de galets mène à l’île.",
+    "hero": "Tu restaures les cartes marines du port. Une carte datée de demain est apparue chez toi ce matin.",
+    "cast": "La gardienne connaît le code du signal et refuse de le traduire en présence du maire.",
+    "direction": "Installe une intrigue maritime lente. Les horaires des marées et les silences sont des indices. Laisse la personne qui joue choisir ses actes.",
+    "people": [
+      {
+        "name": "Margot",
+        "appearance": "Une femme de 54 ans aux cheveux gris, en ciré jaune.",
+        "personality": "Précise, discrète, méfiante envers les officiels.",
+        "history": "Ancienne gardienne du phare, elle a participé à sa fermeture.",
+        "voice": "Des phrases directes, ponctuées d’images marines."
+      }
+    ]
+  }
+}

@@ -51,13 +51,13 @@ const pace = n => Number.isInteger(n) && n >= 0 && n <= 4
 export const validModel = s => string(s, 120) && /^[a-zA-Z0-9._:/-]+$/.test(s)
 const validProfiles = values => Array.isArray(values) && values.length <= 24 && values.every(p =>
   string(p.name,60) && Object.keys(profileFields).every(f=>string(p[f],900)))
-const validSpec = s => (!s.people || validProfiles(s.people)) && string(s.title,90) && s.title.trim() && string(s.genre,40) &&
+const validSpec = s => (s.people === undefined || (validProfiles(s.people) && s.people.length<=12)) && string(s.title,90) && s.title.trim() && string(s.genre,40) &&
   string(s.premise,4800) && string(s.hero,1800) && string(s.cast,4500) && string(s.direction,2200) &&
   Number.isInteger(s.art) && s.art >= 0 && s.art <= 2 && pace(s.pace) && typeof s.adult === 'boolean'
 function validScene(s) {
   const m = s.memory
   return string(s.title,90) && string(m.summary,3000) && Array.isArray(m.cast) && m.cast.length <= 32 &&
-    m.cast.every(c => string(c.name,60) && string(c.appearance,300) && string(c.state,450)) &&
+    m.cast.every(c => string(c.name,60) && string(c.appearance,900) && string(c.state,450)) &&
     Array.isArray(m.threads) && m.threads.length <= 8 && m.threads.every(t => string(t,260)) &&
     Array.isArray(s.lines) && s.lines.length <= 120 && s.lines.every(l => idPattern.test(l.id) &&
       ['story','player'].includes(l.role) && string(l.text,3000) && string(l.speaker,60)) &&

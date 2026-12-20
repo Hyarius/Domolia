@@ -110,3 +110,23 @@ test('reject invalid book data, duplicate cast names, invalid pace and unsupport
   assert.throws(()=>generatedBook('{}',false,2))
   assert.throws(()=>readBook({...file,book:{...file.book,people:[{name:'Ada'},{name:'ADA'}]}}))
 })
+
+test('the longest allowed manual description survives compression and a cold reload',()=>{
+  const db=initial(),run=start()
+  db.runs.push(run)
+  const appearance='x'.repeat(900)
+  engine.editProfile(run,'Alma',{appearance,personality:'',history:'',voice:''})
+  engine.applyTurn(run,'',beat)
+  engine.finishScene(run,JSON.stringify(memory))
+  const restored=validate(JSON.parse(JSON.stringify(db)))
+  assert.equal(engine.last(restored.runs[0]).memory.cast[0].appearance,appearance)
+})
+
+test('example book is importable and appears in the first narrative context', async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const book=readBook(JSON.parse(await readFile(new URL('../examples/lighthouse.domolia.json',import.meta.url))))
+  const req=engine.narratorRequest(engine.begin(book),'','deepseek')
+  assert.equal(body(req).scenario.people[0].name,'Margot')
+  assert.equal(body(req).instruction,'Open this scene')
+  assert.equal(req.response_format.type,'json_object')
+})

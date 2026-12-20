@@ -23,7 +23,11 @@ cleanup() {
 trap cleanup EXIT
 timeout 130 adb wait-for-device
 timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+adb shell wm size 720x1560
+adb shell wm density 280
 adb shell input keyevent 82
+adb shell wm dismiss-keyguard
+sleep 7
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0

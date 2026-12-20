@@ -94,7 +94,7 @@ async function transaction(change) {
   const before = structuredClone(db)
   try {
     change()
-    await save(db)
+    await save(validate(db))
   } catch (problem) {
     db=before
     if (run) run=db.runs.find(r=>r.id===run.id)
@@ -116,13 +116,21 @@ async function recap() {
 async function send(input) {
   if (run.pending) return recap()
   if (index!==run.scenes.length-1) return
+  const firstReply=run.scenes[index].lines.length+(input?1:0)
   activity('Le narrateur écrit…')
+  if (input) {
+    $('.thread').insertAdjacentHTML('beforeend',`<div class="line mine"><div class="bubble"><span class="by">Moi</span><span class="speech">${e(input)}</span></div></div>`)
+    $('#thread').scrollTop=$('#thread').scrollHeight
+  }
   const result=await request('chat',engine.narratorRequest(run,input,db.models.text))
   const turn=engine.readTurn(result.text)
   await transaction(()=>engine.applyTurn(run,input,turn))
   draft=''
   working=''
   render('bottom')
+  // Keep the start of a long reply in view, especially at the reading preset.
+  const first=$('.thread').querySelectorAll('[data-line]')[firstReply]
+  first?.scrollIntoView({block:'start'})
   if (run.pending) await recap()
 }
 async function illustrate() {
@@ -297,8 +305,10 @@ async function action(command) {
       notify('Bibliothèque exportée, sans la clé API.')
     } else if (op==='importOK') {
       close()
+      const before=db.runs.flatMap(r=>r.scenes.flatMap(s=>s.pictures))
       const next=validate((await api('import')).library)
       await transaction(()=>{db=next})
+      for (const p of before) await api('unlink',{file:p.file})
       fromChat=false; go('home'); notify('Bibliothèque restaurée.')
     }
   } catch (problem) {

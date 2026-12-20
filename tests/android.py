@@ -8,7 +8,13 @@ from xml.etree import ElementTree
 def adb(*args):
     return subprocess.check_output(['adb', *args], timeout=20)
 
+def tap_node(node):
+    x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+    adb('shell','input','tap',str((x+right)//2),str((y+bottom)//2))
+    time.sleep(.6)
+
 def wait_for(label, tap=False):
+    visible=[]
     for _ in range(10):
         try:
             adb('shell', 'uiautomator', 'dump', '/sdcard/domolia.xml')
@@ -16,16 +22,22 @@ def wait_for(label, tap=False):
         except (ElementTree.ParseError, subprocess.SubprocessError):
             time.sleep(1)
             continue
+        visible=[n.get('text','') or n.get('content-desc','') or n.get('class') for n in tree.iter('node')]
+        if any('Pixel Launcher' in text and 'responding' in text for text in visible):
+            system_wait=next((n for n in tree.iter('node') if n.get('text')=='Wait' and n.get('package')=='android'),None)
+            if system_wait is not None:
+                print('Waiting for the emulator launcher to finish booting',flush=True)
+                tap_node(system_wait)
+                continue
         for node in tree.iter('node'):
             names = (node.get('text',''), node.get('content-desc',''), node.get('class',''))
             if any(label in s for s in names):
                 if tap:
-                    x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
-                    adb('shell','input','tap',str((x+right)//2),str((y+bottom)//2))
-                    time.sleep(.5)
+                    tap_node(node)
                 print('Confirmed',label,flush=True)
                 return
         time.sleep(1)
+    print('Visible Android views',visible[:60],flush=True)
     raise RuntimeError('Android view not found: '+label)
 
 def screenshot(name):
