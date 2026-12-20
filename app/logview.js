@@ -11,7 +11,7 @@ const time=r=>new Date(r.start).toLocaleString('fr-FR',{month:'short',day:'numer
 const amount=r=>r.chars?r.chars.toLocaleString('fr-FR')+' car.':r.bytes?size(r.bytes):''
 const summary=r=>[phases[running(r)?r.stage:r.state],seconds(elapsed(r)),amount(r)].filter(Boolean).join(' · ')
 const link=(op,label,cls='text')=>`<button type="button" class="${cls}" data-log="${op}">${label}</button>`
-const steps={dns:'Nom du serveur introuvable',connect:'Connexion refusée',network:'Connexion interrompue',
+const steps={cancel:'Appel interrompu',dns:'Nom du serveur introuvable',connect:'Connexion refusée',network:'Connexion interrompue',
   tls:'Erreur de connexion sécurisée',timeout:'Délai réseau dépassé',book:'Format du livre invalide',
   people:'Fiches des personnages invalides',format:'Réponse illisible',length:'Limite de texte atteinte',
   upstream:'Erreur signalée par le fournisseur',incomplete:'Flux interrompu avant sa fin',http401:'Clé refusée',
@@ -107,7 +107,7 @@ function prompt() {
   return `<div class="stack"><p>${selected?'Cet appel':'Tous les appels'} · fichier JSON</p>
     ${link('safe','Exporter le diagnostic','primary')}
     <p class="hint">Durées, modèles, identifiants techniques, codes d’erreur et volumes, sans les textes ni le solde.</p>
-    <label class="toggle"><input id="includeText" type="checkbox"><span>Inclure les contenus privés<small>Les consignes, récits, personnages et messages d’erreur de cette session peuvent apparaître en clair. Vérifie le fichier avant de le partager.</small></span></label>
+    <label class="toggle"><input id="includeText" type="checkbox"><span>Inclure les contenus privés<small>Les consignes, récits, personnages, soldes et messages d’erreur de cette session peuvent apparaître en clair. Vérifie le fichier avant de le partager.</small></span></label>
     <button class="secondary" data-log="full" disabled>Exporter avec les textes</button>
     <p role="status" id="exportStatus"></p></div>`
 }

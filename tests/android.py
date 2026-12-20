@@ -13,9 +13,9 @@ def tap_node(node):
     adb('shell','input','tap',str((x+right)//2),str((y+bottom)//2))
     time.sleep(.6)
 
-def wait_for(label, tap=False):
+def wait_for(label, tap=False, retry_button=None):
     visible=[]
-    for _ in range(10):
+    for attempt in range(10):
         try:
             adb('shell', 'uiautomator', 'dump', '/sdcard/domolia.xml')
             tree = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/domolia.xml'))
@@ -36,6 +36,14 @@ def wait_for(label, tap=False):
                     tap_node(node)
                 print('Confirmed',label,flush=True)
                 return
+        # A tap during emulator startup can be consumed by the system. Retry only
+        # a non-billing button that is still in the foreground on the same screen.
+        if retry_button and attempt in (2, 5):
+            previous = next((node for node in tree.iter('node') if node.get('text') == retry_button and
+                             node.get('package') == 'fr.domolia.story' and node.get('clickable') == 'true'), None)
+            if previous is not None:
+                print('Retrying tap on',retry_button,flush=True)
+                tap_node(previous)
         time.sleep(1)
     print('Visible Android views',visible[:60],flush=True)
     raise RuntimeError('Android view not found: '+label)
@@ -49,8 +57,11 @@ wait_for('Commencer',True)
 wait_for('Alma')
 screenshot('android-chat')
 wait_for('Connecter OpenUncensored',True)
+wait_for('Journal IA',True)
+wait_for('Aucun appel à afficher',retry_button='Journal IA')
+adb('shell','input','keyevent','4')
 wait_for('Saisir ma clé API',True)
-wait_for('android.widget.EditText')
+wait_for('android.widget.EditText',retry_button='Saisir ma clé API')
 wait_for('Clé OpenUncensored')
 adb('shell','am','force-stop','fr.domolia.story')
 adb('shell','am','start','-W','-n','fr.domolia.story/.ReaderActivity')

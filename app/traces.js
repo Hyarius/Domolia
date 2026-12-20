@@ -68,6 +68,7 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
       stream:body.stream===true, elapsed:0, events:[{stage:'queue',ms:0}], headers:{},
       request:op==='credits'?'Aucun corps de requête':bodyText(body)}
     records.unshift(entry)
+    let savedAt=0, decoded=false
     records.length=Math.min(records.length,LIMIT)
     trim()
     changed()
@@ -99,19 +100,22 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
       if (event.message) entry.problem=bodyText([event.type,event.code,event.message].filter(Boolean).join(' · '))
       const firstText=event.text && entry.firstTextMs===undefined
       if (event.text) {
+        if (event.stage==='decode') decoded=true
         if (firstText) entry.firstTextMs=entry.elapsed
         entry.response=bodyText(event.text)
         entry.chars=event.chars || event.text.length
       }
-      changed(moved || firstText || entry.elapsed-(entry.savedAt||0)>=5000)
-      if (entry.elapsed-(entry.savedAt||0)>=5000) entry.savedAt=entry.elapsed
+      const save=!!(moved || firstText || entry.elapsed-savedAt>=5000)
+      if (save) savedAt=entry.elapsed
+      changed(save)
     }
     function received(value) {
       if (entry.state!=='active') return
       if (op==='image') entry.response='Image reçue · données binaires omises'
       else if (op==='credits') entry.response=bodyText({remaining_usd:value.balance})
       else if (typeof value.text==='string') {
-        entry.response=bodyText(value.text)
+        // The native decoder has access to the actual secret for exact-match masking.
+        if (!decoded) entry.response=bodyText(value.text)
         entry.chars=value.text.length
         if (entry.firstTextMs===undefined) entry.firstTextMs=duration(entry,now())
       }
@@ -139,7 +143,7 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
     export(includeText=false, id=null) {
       const rows=records.filter(r=>!id||id===r.id)
       return {format:'domolia.ai-traces',version:1,created:new Date(now()).toISOString(),includesText:includeText,
-        records:structuredClone(rows.map(r=>({...includeText?r:metadata(r),
+        records:structuredClone(rows.map(r=>({...(includeText ? r : metadata(r)),
           elapsed:r.state==='active'?duration(r,now()):r.elapsed})))}
     }
   }

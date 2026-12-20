@@ -20,6 +20,16 @@ PR previews have temporary signing certificates. Before changing builds, use **R
 - Long-press any dialogue or narration to request an illustration. The director reads that scene, uses the selected line as the focus and receives visual references. It does not receive other transcripts or the cumulative summary. Images are attached to the selected line. Previously generated images are unchanged.
 - The model marks a scene boundary. The app saves the turn first, then merges the previous summary and recent events into a new snapshot with up to 32 remembered characters and eight plot threads. A checkpoint after 14,000 characters or 100 lines also limits long scenes. A failed recap leaves an explicit retry action. Only the new scene and its starting memory accompany later turns. Pin details that must survive a lossy recap.
 
+## Inspect requests
+
+Open **Réglages → Journal IA** or the list icon on a book generation or chat screen. During a generation, tap the progress bar to open the current call. The journal tracks credits, books, turns, recaps, art direction and images separately. Book requests use streaming, with support for ordinary JSON replies. Other calls show network stages and received byte counts while waiting for a complete response.
+
+Each entry shows the outgoing request, the assembled reply, timings, HTTP status, model, selected response headers, errors and usage when supplied. Validation failures are distinct from transport errors. A successful HTTP status alone does not mean a usable book was returned.
+
+- The device retains technical details for the latest 50 calls. Message bodies and error text live only in WebView memory, capped at 65,536 characters per preview and roughly one million characters in total. Older bodies may be evicted early. Clearing the journal keeps active calls.
+- The default JSON export contains technical fields only. An explicit opt-in adds available private texts, which can include prompts, story details, account balances and provider error messages. Review this file before sharing it. You can export a single request while it is still running.
+- Authentication headers, binary image data and model reasoning fields are excluded. There is no remote log collection. The app cannot reconstruct calls made before diagnostics were installed.
+
 ## Provider and data handling
 
 The native Android client sends bearer-authenticated requests only to `https://api.openuncensored.com/v1`. The API key is entered in a native dialog, encrypted using an AES-GCM key managed by Android Keystore and excluded from library exports. The bundled interface receives a presence flag and account balance. It receives no credential. The WebView is restricted to packaged files and private pictures. No analytics, account server or third-party scripts are required.

@@ -90,3 +90,14 @@ test('telemetry failure cannot block a call',()=>{
   c.end('timeout')
   assert.equal(c.entry.state,'error')
 })
+
+test('final transport redactions supersede partial text and survive application parsing',()=>{
+  const {log}=setup()
+  const call=log.begin('turn','chat',{model:'test'})
+  call.progress({stage:'receiving',text:'First'})
+  call.progress({stage:'decode',text:'First [masqué]'})
+  call.received({text:'First anonymous-credential'})
+  call.end()
+  assert.equal(call.entry.response,'First [masqué]')
+  assert.ok(!JSON.stringify(log.export(true)).includes('anonymous-credential'))
+})

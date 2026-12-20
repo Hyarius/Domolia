@@ -42,6 +42,8 @@ public final class ReaderActivity extends Activity {
     private static final String PICTURE = Documents.PICTURE;
     private Documents pending;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // Let the reader export diagnostics even while a long network request is waiting.
+    private final ExecutorService transfers = Executors.newSingleThreadExecutor();
     private final Map<String, Provider> calls = new ConcurrentHashMap<>();
     private WebView web;
     private WebMessagePort port;
@@ -181,7 +183,7 @@ public final class ReaderActivity extends Activity {
             reply(operation.id, null, "cancel");
             return;
         }
-        worker.execute(() -> {
+        transfers.execute(() -> {
             try { reply(operation.id, operation.transfer(getContentResolver(), result.getData()), null); }
             catch (Exception problem) { reply(operation.id, null, operation.writing() ? "storage" : "archive"); }
         });
@@ -273,6 +275,7 @@ public final class ReaderActivity extends Activity {
         if (port != null) { port.close(); port = null; }
         for (Provider call : calls.values()) new Thread(call::cancel).start();
         worker.shutdownNow();
+        transfers.shutdownNow();
         web.destroy();
         super.onDestroy();
     }
