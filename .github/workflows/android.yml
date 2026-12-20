@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'feat/android-storyteller']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,6 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name != 'pull_request' || github.head_ref != 'feat/android-storyteller' || github.event.pull_request.head.repo.full_name != github.repository
     name: Test and sign Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -73,7 +72,7 @@ jobs:
   comment:
     name: Update APK link on this PR
     needs: package
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref != 'refs/heads/main')
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -86,10 +85,7 @@ jobs:
         with:
           script: |
             const {owner, repo} = context.repo;
-            const pr = context.payload.pull_request || (await github.rest.pulls.list({
-              owner, repo, head:owner+':'+context.ref.replace('refs/heads/',''), base:'main', state:'open'
-            })).data[0];
-            if (!pr || (context.eventName === 'push' && pr.head.sha !== context.sha)) return;
+            const pr = context.payload.pull_request;
             const ref = {owner, repo, issue_number: pr.number};
             const marker = '<!-- domolia-android-preview -->';
             const {data: current} = await github.rest.pulls.get({owner, repo, pull_number: pr.number});

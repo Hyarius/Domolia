@@ -180,9 +180,12 @@ public final class ReaderActivity extends Activity {
         field.setHint("ou-…");
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(512)});
         int inset = (int) (24 * getResources().getDisplayMetrics().density);
+        FrameLayout input = new FrameLayout(this);
+        input.setPadding(inset, inset / 2, inset, 0);
+        input.addView(field);
         editor = new AlertDialog.Builder(this).setTitle("Clé OpenUncensored")
                 .setMessage("Ta clé est chiffrée sur cet appareil. Seul OpenUncensored la reçoit.")
-                .setView(field, inset, inset / 2, inset, 0)
+                .setView(input)
                 .setNegativeButton("Annuler", (d, which) -> reply(id, null, "cancel"))
                 .setPositiveButton("Enregistrer", null)
                 .setOnCancelListener(d -> reply(id, null, "cancel"))
