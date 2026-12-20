@@ -1,0 +1,121 @@
+import { e, art, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
+import { samples } from './library.js'
+import { rhythms } from './story.js'
+
+function row(spec, action, detail, extra='') {
+  return `<article class="entry"><button class="select" data-act="${action}">${art(spec.art)}
+    <span><b>${e(spec.title)}</b><small>${e(detail)}${spec.adult?' · 18+':''}</small></span></button>
+    ${extra||control(action,'right','Ouvrir','plain')}</article>`
+}
+function poster(spec,action,label,hint) {
+  return `<button data-act="${action}" class="poster">${art(spec.art)}
+    <span class="postertext"><span class="over">${e(hint)}</span><strong>${e(spec.title)}</strong>
+    <span class="start">${label} ${icon('arrow')}</span></span></button>`
+}
+export function home(db) {
+  const runs = [...db.runs].sort((a,b) => b.updated - a.updated)
+  const latest = runs.shift()
+  const suggestions = samples.filter(t => t.id !== (latest ? latest.spec.id : 'rail'))
+  return `<header class="brand"><h1>${icon('logo')}Domolia</h1>${button('create','Créer','plus','outline')}</header>
+   <div class="scroll"><div class="pad home">
+    ${latest ? poster(latest.spec,'run:'+latest.id,'Reprendre','Scène '+latest.scenes.length+' · '+latest.scenes.at(-1).title)
+      : poster(samples[0],'sample:rail','Commencer','Mystère')}
+    ${latest ? `<section><div class="row"><h2>Mes histoires</h2></div>
+      ${[latest,...runs].map(r => row(r.spec,'run:'+r.id,'Scène '+r.scenes.length+' · '+r.scenes.at(-1).title,
+        control('manage:'+r.id,'more','Options de l’histoire','plain'))).join('')}</section>`:''}
+    ${db.templates.length ? `<section><div class="row"><h2>Mes scénarios</h2>${button('library','Voir tout','','text')}</div>
+      ${db.templates.slice(0,2).map(t => row(t,'info:'+t.id,t.genre||'Scénario personnel')).join('')}</section>`:''}
+    <section><div class="row"><h2>À découvrir</h2>${button('library','Tout voir','','text')}</div>
+      <div class="grid">${suggestions.slice(0,2).map(t => `<button class="tile" data-act="info:${t.id}">${art(t.art)}
+      <span class="over">${t.genre}</span><b>${t.title}</b></button>`).join('')}</div>
+    </section>
+   </div></div>${nav('home')}`
+}
+
+export function library(db) {
+  return `<header class="brand"><h1>Scénarios</h1>${button('create','Créer','plus','outline')}</header>
+    <div class="scroll"><div class="pad library stack">
+    ${db.templates.length ? `<section><h2>Mes scénarios</h2>
+      ${db.templates.map(t => row(t,'info:'+t.id,t.genre||'Scénario personnel',control('edit:'+t.id,'edit','Modifier','plain'))).join('')}</section>`
+    : button('create','Écrire un scénario','feather','primary')}
+    <section><h2>Prêts à jouer</h2>
+      ${samples.map(t => row(t,'info:'+t.id,t.genre)).join('')}</section></div></div>${nav('library')}`
+}
+export function info(t) {
+  const custom = !t.opening
+  return `${heading('Scénario','back',custom?control('remove:'+t.id,'trash','Supprimer','plain'):'')}
+    <div class="scroll"><article class="pad stack details">
+    <div class="storyart">${art(t.art)}</div>
+    <div><span class="over">${e(t.genre || 'Scénario')}${t.adult?' · 18+':''}</span><h1>${e(t.title)}</h1></div>
+    <p class="synopsis">${e(t.premise)}</p>
+    ${button('sample:'+t.id,'Commencer l’histoire','book')}
+    ${button('edit:'+t.id,custom?'Modifier le scénario':'Personnaliser ce scénario','edit','secondary')}
+    ${t.hero?`<section><h3>Mon personnage</h3><p>${e(t.hero)}</p></section>`:''}
+    <section><h3>Rythme de départ</h3><p>${rhythms[t.pace][0]}</p></section></article></div>`
+}
+export function settings(db, saved, status, back) {
+  return `${back?heading('Réglages'):'<header class="brand"><h1>Réglages</h1></header>'}
+  <div class="scroll"><div class="pad stack settings">
+    <section class="panel stack">
+      <div class="row"><h2>OpenUncensored</h2>${icon('key')}</div>
+      <div id="status" role="status" class="${status.good?'positive':''}">${e(status.text || (saved?'Clé enregistrée sur ce téléphone':'Aucune clé enregistrée'))}</div>
+      ${saved ? button('check','Vérifier la connexion','retry')+`<div class="row">${button('key','Remplacer la clé','','text')+button('clear','Effacer','','text danger')}</div>`
+      :button('key','Saisir ma clé API','key')}
+      <p class="hint">Clé chiffrée sur cet appareil. La vérification consulte ton solde. Les scènes et les consignes utiles sont envoyées à OpenUncensored lors des générations payantes.</p>
+    </section>
+    <details class="panel"><summary>Modèles d’IA</summary><form id="models" class="stack">
+      ${field('text','Narration et résumés',db.models.text,120,0,'deepseek',true)}
+      ${field('image','Illustrations',db.models.image,120,0,'chroma',true)}
+      <button type="submit" class="secondary">Enregistrer les modèles</button>
+      ${button('defaults','Rétablir les modèles par défaut','','text')}</form></details>
+    <section class="stack"><h2>Sur cet appareil</h2>
+      <p class="hint">Histoires, scénarios et images restent ici. L’archive contient tes récits en clair, sans ta clé API. Garde-la en lieu sûr avant de désinstaller une version de test.</p>
+      ${button('export','Exporter ma bibliothèque','download','secondary')}
+      ${button('import','Importer une sauvegarde','upload','secondary')}
+    </section>
+    </div></div>${back?'':nav('settings')}`
+}
+export function chat(run, index, draft, working, error, saved) {
+  const s = run.scenes[index]
+  const history = index < run.scenes.length-1
+  const empty = !s.lines.length
+  const busy = working ? `<div class="work"><span class="spinner"></span><span role="status">${e(working)}</span>${control('stop','close','Annuler la demande','plain')}</div>` : ''
+  const warning = error ? `<div class="problem" role="alert">${e(error)}${control('dismiss','close','Fermer','plain')}</div>`:''
+  const composer = `<form id="composer" class="compose">
+    <textarea id="draft" rows="1" maxlength="2400" aria-label="Ma réponse" placeholder="Parler ou agir…">${e(draft)}</textarea>
+    <button class="sendButton" type="submit" aria-label="${draft.trim()?'Envoyer':'Continuer'}">${draft.trim()?icon('send'):'Continuer '+icon('next')}</button>
+  </form>`
+  return `<header class="reader">${control('home','back','Retour aux histoires','plain')}
+    <button class="readerTitle" data-act="journal"><b>${e(run.spec.title)}</b><small>Scène ${index+1} · ${rhythms[run.pace][0]}</small></button>
+    ${control('journal','book','Scènes et mémoire','plain')+control('rhythm','pace','Régler le rythme','plain')}</header>
+    <div class="scroll" id="thread"><div class="thread">
+      <button data-act="journal" class="sceneart">${art(run.spec.art)}<span>${e(s.title)}</span></button>
+      ${bubbles(s)}
+      ${empty && !working ? `<p class="lead">${e(index ? s.memory.summary : run.spec.premise)}</p>`:''}
+      ${!empty && !working && !history && index===0 && s.lines.length<=3 ? '<p class="gesture">Appui long sur une bulle pour illustrer la scène.</p>':''}
+    </div></div><footer>${warning}${busy || (history ? button('scene:'+(index+1),'Scène suivante','arrow') :
+      !saved ? button('connect','Connecter OpenUncensored','key') :
+      run.pending ? button('recap','Reprendre le résumé','retry') :
+      empty ? button('continue',index?'Ouvrir la scène':'Lancer la narration','sparkle') : composer)}</footer>`
+}
+
+export function journal(run, index) {
+  const current = run.scenes[index]
+  const m = current.memory
+  return `<div class="stack"><h2>Scènes</h2>
+    <div class="sceneList">${run.scenes.map((s,i) =>
+      `<button data-act="scene:${i}" class="${i===index?'here':''}"><span>${i+1}</span>${e(s.title)}${icon('right')}</button>`).join('')}</div>
+    <h2>Mémoire en début de scène</h2>
+    <p class="memory">${e(m.summary||run.spec.premise)}</p>
+    ${run.spec.hero?`<section><h3>Mon personnage</h3><p>${e(run.spec.hero)}</p></section>`:''}
+    ${run.spec.cast || m.cast.length ? `<section><h3>Personnages</h3>
+      ${run.spec.cast?`<p>${e(run.spec.cast)}</p>`:''}
+      ${m.cast.map(c=>`<p><b>${e(c.name)}</b> · ${e(c.appearance)} ${e(c.state)}</p>`).join('')}</section>`:''}
+    ${m.threads.length?`<section><h3>Fils à suivre</h3>${m.threads.map(t=>`<p>${e(t)}</p>`).join('')}</section>`:''}
+    ${field('notes','Faits à toujours retenir',run.notes,1800,3,'Ces précisions accompagneront chaque nouveau tour.')}
+    ${button('pin','Enregistrer les faits','check')}
+  </div>`
+}
+export const rhythmPanel = value => `<div class="stack"><h2>Place du narrateur</h2>${slider(value)}
+  <p class="hint">À tous les rythmes, tu gardes la main sur les choix et les répliques de ton personnage.</p>
+  ${button('pace','Appliquer le rythme','check')}</div>`
