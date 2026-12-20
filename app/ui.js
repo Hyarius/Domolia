@@ -182,7 +182,7 @@ async function action(command) {
     const base=op==='edit'?find(id):null
     editing=!!base && !base.opening
     item=base?{...base}:blank()
-    if (base?.opening) {delete item.opening; delete item.people; item.id=engine.newId()}
+    if (base?.opening) {delete item.opening; item.id=engine.newId()}
     return go('edit')
   }
   if (op==='run') return openRun(db.runs.find(r=>r.id===id))

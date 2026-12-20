@@ -95,7 +95,7 @@ export function chat(run, index, draft, working, error, saved) {
       <button data-act="journal" class="sceneart">${art(run.spec.art)}<span>${e(s.title)}</span></button>
       ${bubbles(s)}
       ${empty && !working ? `<p class="lead">${e(index ? s.memory.summary : run.spec.premise)}</p>`:''}
-      ${!empty && !working && !history && index===0 && s.lines.length<=3 ? '<p class="gesture">Appui long sur une bulle pour illustrer la scène.</p>':''}
+      ${!empty && !working && !history && index===0 && s.lines.length<=3 ? '<p class="gesture">Appui long sur une bulle pour voir la fiche ou illustrer la scène.</p>':''}
     </div></div><footer>${warning}${busy || (history ? button('scene:'+(index+1),'Scène suivante','arrow') :
       !saved ? button('connect','Connecter OpenUncensored','key') :
       run.pending ? button('recap','Reprendre le résumé','retry') :
