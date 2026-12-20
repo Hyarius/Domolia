@@ -1,12 +1,15 @@
 import * as engine from './story.js'
 import { samples, blank, restore, save, validate, validModel, filePattern } from './library.js'
-import { button, control, editForm, heading, e, icon, field } from './parts.js'
+import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
+import { normalizePeople, bookFile, readBook, authorRequest, generatedBook } from './books.js'
 import * as views from './views.js'
 
 const $ = selector => document.querySelector(selector)
 const app = $('#app'), sheet = $('#sheet')
 const api = window.nativeCall
 const errors = {
+  people:'Donne un nom unique à chaque personnage. Un livre peut en contenir 12.',
+  book:'Livre incomplet ou au mauvais format. Vérifie le fichier ou relance la génération.',
   profiles:'Limite de 24 fiches personnalisées par histoire atteinte.',
   key:'Saisis ta clé OpenUncensored dans les réglages.',
   vault:'Clé inaccessible. Efface-la puis saisis-la à nouveau.',
@@ -27,7 +30,7 @@ const errors = {
 const describe = err => errors[err.message] || 'La demande a échoué. Vérifie tes réglages puis réessaie.'
 let db, page='home', previous='home', item, run, index=0, draft='', saved=false
 let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false
-let busy=false
+let busy=false, idea={idea:'',adult:false,pace:2}
 const find = id => [...db.templates,...samples].find(s=>s.id===id)
 function notify(text) {
   const toast = $('#toast')
@@ -59,7 +62,9 @@ function render(position='keep') {
   if (page==='home') app.innerHTML=views.home(db)
   if (page==='library') app.innerHTML=views.library(db)
   if (page==='info') app.innerHTML=views.info(item)
-  if (page==='edit') app.innerHTML=heading(editing?'Modifier le scénario':'Nouveau scénario')+
+  if (page==='generate') app.innerHTML=heading('Générer un livre')+
+    `<div class="scroll">${ideaForm(idea,saved)}</div>`
+  if (page==='edit') app.innerHTML=heading(editing?'Modifier le livre':'Nouveau livre')+
     `<div class="scroll">${editForm(item)}</div>`
   if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved)
   if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat)
@@ -73,7 +78,7 @@ function back() {
   if (busy) { notify('Une opération est en cours.'); return true }
   if (page==='home') return false
   if (page==='settings' && fromChat) go('chat','bottom')
-  else if (['edit','info'].includes(page)) go(previous)
+  else if (['edit','info','generate'].includes(page)) go(previous)
   else go('home')
   return true
 }
@@ -164,6 +169,13 @@ async function action(command) {
   if (op==='back') return back()
   if (op==='home'||op==='library') {fromChat=false; return go(op)}
   if (op==='settings'||op==='connect') {fromChat=op==='connect'; return go('settings')}
+  if (op==='generate') {previous='library'; return go('generate')}
+  if (op==='addPerson') {
+    if (document.querySelectorAll('.person').length>=12) return notify(describe(new Error('people')))
+    $('#people').insertAdjacentHTML('beforeend',profileEditor())
+    $('#people .person:last-child input').focus()
+    return
+  }
   if (op==='info') {previous=page; item=find(id); return go('info')}
   if (op==='create'||op==='edit') {
     if (page!=='info') previous=page
@@ -179,7 +191,7 @@ async function action(command) {
     return show(`<div class="stack"><h2>${e(r.spec.title)}</h2>${button('run:'+id,'Reprendre','book')}
       ${button('erase:'+id,'Supprimer cette histoire','trash','secondary danger')}</div>`)
   }
-  if (op==='remove') return confirmAction('Supprimer ce scénario ?','Les histoires commencées seront conservées.','removeOK:'+id,'Supprimer')
+  if (op==='remove') return confirmAction('Supprimer ce livre ?','Les histoires commencées seront conservées.','removeOK:'+id,'Supprimer')
   if (op==='erase') return confirmAction('Supprimer cette histoire ?','Toutes ses scènes et illustrations seront effacées.','eraseOK:'+id,'Supprimer')
   if (op==='dismiss') {error=''; return render()}
   if (op==='profile') {
@@ -202,7 +214,31 @@ async function action(command) {
   let picture
   error=''
   try {
-    if (op==='sample') {
+    if (op==='authorKey'||op==='write') {
+      idea={idea:$('#idea').value,adult:$('#adult').checked,pace:Number($('#pace').value)}
+      if (op==='authorKey') {
+        saved=(await api('key')).saved
+        status={}
+        return render()
+      }
+      if (!idea.idea.trim()) return notify('Décris ton idée en quelques mots.')
+      const form=$('#author')
+      form.setAttribute('aria-busy','true')
+      form.querySelector('button[type=submit]').disabled=true
+      form.insertAdjacentHTML('beforeend',`<div class="work"><span class="spinner"></span><span role="status">Écriture du livre…</span>${control('stop','close','Annuler la demande','plain')}</div>`)
+      form.querySelector('.work').scrollIntoView()
+      const answer=await request('chat',authorRequest(idea.idea,idea.adult,db.models.text))
+      const t=generatedBook(answer.text,idea.adult,idea.pace)
+      await transaction(()=>db.templates.unshift(t))
+      item=t; previous='library'; idea={idea:'',adult:false,pace:2}; go('info')
+    } else if (op==='exportBook') {
+      await api('bookOut',{document:bookFile(item)})
+      notify('Livre exporté en JSON.')
+    } else if (op==='importBook') {
+      const t=readBook((await api('bookIn')).document)
+      item=t; previous='library'; editing=false; go('edit')
+      notify('Vérifie le livre avant de l’enregistrer.')
+    } else if (op==='sample') {
       const r=engine.begin(find(id))
       await transaction(()=>db.runs.unshift(r))
       openRun(r)
@@ -216,6 +252,12 @@ async function action(command) {
       const form=new FormData($('#edit'))
       const t={...item,art:Number(form.get('art')),pace:Number($('#pace').value),adult:$('#adult').checked}
       for (const key of ['title','genre','premise','hero','cast','direction']) t[key]=form.get(key).trim()
+      t.people=normalizePeople(Array.from(document.querySelectorAll('#people .person')).map(person=>{
+        const values=[...person.querySelectorAll('input, textarea')].map(f=>f.value.trim())
+        const [name,appearance,personality,history,voice]=values
+        if (!name) {person.open=true; person.querySelector('input').focus(); throw new Error('people')}
+        return {name,appearance,personality,history,voice}
+      }))
       if (!t.title || !t.premise) return notify('Indique un titre et une situation de départ.')
       await transaction(()=>{ db.templates=[t,...db.templates.filter(s=>s.id!==t.id)] })
       item=t; previous='library'; go('info')
@@ -260,12 +302,12 @@ async function action(command) {
       fromChat=false; go('home'); notify('Bibliothèque restaurée.')
     }
   } catch (problem) {
-    console.debug('Operation failed:',op)
     const message=problem.message==='cancel'?'':describe(problem)
     if (page==='chat') error=message
     else if (message) notify(message)
   } finally {
     busy=false; operation=null; working=''
+    if (page==='generate' && $('#author').hasAttribute('aria-busy')) render()
     if (page==='chat') {
       render()
       if (picture) {
@@ -278,10 +320,12 @@ async function action(command) {
 
 document.addEventListener('submit', event=>{
   event.preventDefault()
-  const op={profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels'}[event.target.id]
+  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels'}[event.target.id]
   if (op) action(op)
 })
 document.addEventListener('input', ({target})=>{
+  if (target.closest('.person') && target.name.endsWith('name'))
+    target.closest('.person').querySelector('summary').textContent=target.value||'Nouveau personnage'
   if (target.id==='draft') {
     draft=target.value
     const send=$('.sendButton')
@@ -312,7 +356,8 @@ document.addEventListener('contextmenu',event=>{
 })
 document.addEventListener('click', event=>{
   const control=event.target.closest('[data-act]')
-  if (control) action(control.dataset.act)
+  if (control?.dataset.act==='dropPerson') control.closest('.person').remove()
+  else if (control) action(control.dataset.act)
   else if (event.target===sheet && event.clientY<sheet.getBoundingClientRect().top) close()
   else if (event.detail===0 && event.target.closest('[data-line]')) selectLine(event.target.closest('[data-line]').dataset.line)
 })

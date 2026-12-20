@@ -1,4 +1,4 @@
-import { rhythms } from './story.js'
+import { rhythms, profileFields } from './story.js'
 
 export const e = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -36,7 +36,7 @@ export function art(index) {
   return `<span aria-hidden="true" class="art a${index}"></span>`
 }
 export function nav(active) {
-  return `<nav>${[['home','book','Histoires'],['library','pages','Scénarios'],['settings','settings','Réglages']]
+  return `<nav>${[['home','book','Histoires'],['library','pages','Livres'],['settings','settings','Réglages']]
     .map(([id,img,text]) => `<button data-act="${id}" ${active===id?'aria-current="page"':''}>${icon(img)}${text}</button>`).join('')}</nav>`
 }
 export function heading(title, back='back', actions='') {
@@ -62,12 +62,14 @@ export function editForm(t) {
     ${field('genre','Genre',t.genre,40,0,'Polar, romance, fantasy…')}
     ${field('premise','Situation de départ',t.premise,4800,4,'Où sommes-nous ? Quel événement bouleverse la situation ?',true)}
     ${field('hero','Mon personnage',t.hero,1800,3,'Identité, apparence, rôle, secrets…')}
-    ${field('cast','Autres personnages',t.cast,4500,4,'Noms, apparences, liens, motivations…')}
+    ${field('cast','Liens, secrets et contexte supplémentaire',t.cast,4500,4,'Noms, apparences, liens, motivations…')}
+    <div><h3>Personnages préparés</h3><div id="people">${(t.people||[]).map(profileEditor).join('')}</div>
+      ${button('addPerson','Ajouter un personnage','plus','text')}</div>
     ${field('direction','Consignes au narrateur',t.direction,2200,3,'Style, rebondissements souhaités, sujets à éviter…')}
     ${slider(t.pace)}
     <label class="toggle"><input id="adult" type="checkbox" ${t.adult?'checked':''}>
       <span><b>Fiction adulte · 18+</b><small>Je confirme avoir 18 ans ou plus. Intimité entre adultes fictifs consentants uniquement.</small></span></label>
-    <button class="primary" type="submit">${icon('check')}Enregistrer le scénario</button>
+    <button class="primary" type="submit">${icon('check')}Enregistrer le livre</button>
     <p class="hint">Les changements s’appliqueront aux nouvelles histoires.</p>
   </form>`
 }
@@ -84,4 +86,24 @@ export function bubbles(current) {
         `<button class="picture" data-act="zoom:${p.file}"><img src="pictures/${p.file}" alt="Illustration de la scène"></button>`).join('')}
       </div>`
   }).join('')
+}
+
+export function profileEditor(person={}) {
+  const prefix='c'+crypto.randomUUID()
+  const labels={name:'Nom',...profileFields}
+  return `<details class="panel person" ${person.name?'':'open'}><summary>${e(person.name||'Nouveau personnage')}</summary>
+    <div class="stack">${Object.entries(labels).map(([key,label])=>field(prefix+key,label,person[key]||'',key==='name'?60:900,key==='name'?0:2)).join('')}
+    ${button('dropPerson','Retirer le personnage','trash','text danger')}</div></details>`
+}
+
+export function ideaForm(data,saved) {
+  return `<form class="stack pad" id="author">
+    ${field('idea','Ton idée en quelques mots',data.idea,3600,6,'Ex. Je me réveille sur un bateau sans équipage. Ma sœur disparue me parle à la radio. Ambiance polar des années 80.',true)}
+    ${slider(data.pace)}
+    <label class="toggle"><input id="adult" type="checkbox" ${data.adult?'checked':''}><span><b>Fiction adulte · 18+</b>
+    <small>Je confirme avoir 18 ans ou plus. Uniquement entre adultes fictifs consentants.</small></span></label>
+    <p class="hint">Un appel de texte à OpenUncensored prépare le contexte, ton rôle et les fiches. Tu pourras tout modifier avant de jouer.</p>
+    ${saved?`<button class="primary" type="submit">${icon('sparkle')}Générer le livre</button>`:button('authorKey','Saisir ma clé API','key')}
+    <div id="authorError" role="alert"></div>
+  </form>`
 }

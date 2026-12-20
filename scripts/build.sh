@@ -18,7 +18,7 @@ test -s app/index.html
   --version-code "${VERSION_CODE:-1}" --version-name "0.1.${VERSION_CODE:-1}" \
   -A app -o "$tmp/base.apk" "$tmp/res.zip"
 mapfile -t sources < <(find android/src -name '*.java' -print | sort)
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d "$tmp/classes" "${sources[@]}"
+javac -encoding UTF-8 --release 8 -classpath "$platform" -d "$tmp/classes" "${sources[@]}"
 jar cf "$tmp/app.jar" -C "$tmp/classes" .
 "$tools/d8" --min-api 26 --lib "$platform" --output "$tmp/dex" "$tmp/app.jar"
 (cd "$tmp/dex" && zip -q -0 "$tmp/base.apk" classes.dex)

@@ -159,3 +159,10 @@ dialog.zoom{padding:0;margin:auto;background:#000;overflow:hidden;max-height:98v
 @media(max-height:500px){.reader{min-height:50px;padding-block:2px}footer{padding-block:5px}.thread{padding-top:6px}.sceneart{min-height:90px}}
 @media(max-width:355px){.pad{padding-inline:13px}.brand h1{font-size:27px}.readerTitle b{font-size:17px}.postertext{padding:16px}.reader{padding-inline:3px}.panel{padding:13px}.tile b{font-size:19px}.grid{gap:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.booktools{display:grid;grid-template-columns:1fr 54px;gap:12px}
+.person{padding:12px 14px;margin-top:12px}
+.person .stack{margin-top:13px;gap:12px}
+.person .field input,.person .field textarea{background:var(--bg)}
+.person summary{overflow-wrap:anywhere;gap:12px}
+#authorError{color:#ffb4a1}
+#author[aria-busy=true]>*:not(.work){opacity:.6;pointer-events:none}

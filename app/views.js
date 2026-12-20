@@ -23,8 +23,8 @@ export function home(db) {
     ${latest ? `<section><div class="row"><h2>Mes histoires</h2></div>
       ${[latest,...runs].map(r => row(r.spec,'run:'+r.id,'Scène '+r.scenes.length+' · '+r.scenes.at(-1).title,
         control('manage:'+r.id,'more','Options de l’histoire','plain'))).join('')}</section>`:''}
-    ${db.templates.length ? `<section><div class="row"><h2>Mes scénarios</h2>${button('library','Voir tout','','text')}</div>
-      ${db.templates.slice(0,2).map(t => row(t,'info:'+t.id,t.genre||'Scénario personnel')).join('')}</section>`:''}
+    ${db.templates.length ? `<section><div class="row"><h2>Mes livres</h2>${button('library','Voir tout','','text')}</div>
+      ${db.templates.slice(0,2).map(t => row(t,'info:'+t.id,t.genre||'Livre personnel')).join('')}</section>`:''}
     <section><div class="row"><h2>À découvrir</h2>${button('library','Tout voir','','text')}</div>
       <div class="grid">${suggestions.slice(0,2).map(t => `<button class="tile" data-act="info:${t.id}">${art(t.art)}
       <span class="over">${t.genre}</span><b>${t.title}</b></button>`).join('')}</div>
@@ -33,24 +33,27 @@ export function home(db) {
 }
 
 export function library(db) {
-  return `<header class="brand"><h1>Scénarios</h1>${button('create','Créer','plus','outline')}</header>
+  return `<header class="brand"><h1>Livres</h1>${button('create','Créer','plus','outline')}</header>
     <div class="scroll"><div class="pad library stack">
-    ${db.templates.length ? `<section><h2>Mes scénarios</h2>
-      ${db.templates.map(t => row(t,'info:'+t.id,t.genre||'Scénario personnel',control('edit:'+t.id,'edit','Modifier','plain'))).join('')}</section>`
-    : button('create','Écrire un scénario','feather','primary')}
+    <div class="booktools">${button('generate','Générer un livre','sparkle')}${control('importBook','upload','Importer un livre JSON','secondary')}</div>
+    ${db.templates.length ? `<section><h2>Mes livres</h2>
+      ${db.templates.map(t => row(t,'info:'+t.id,t.genre||'Livre personnel',control('edit:'+t.id,'edit','Modifier','plain'))).join('')}</section>`
+    : ''}
     <section><h2>Prêts à jouer</h2>
       ${samples.map(t => row(t,'info:'+t.id,t.genre)).join('')}</section></div></div>${nav('library')}`
 }
 export function info(t) {
   const custom = !t.opening
-  return `${heading('Scénario','back',custom?control('remove:'+t.id,'trash','Supprimer','plain'):'')}
+  return `${heading('Livre','back',custom?control('remove:'+t.id,'trash','Supprimer','plain'):'')}
     <div class="scroll"><article class="pad stack details">
     <div class="storyart">${art(t.art)}</div>
-    <div><span class="over">${e(t.genre || 'Scénario')}${t.adult?' · 18+':''}</span><h1>${e(t.title)}</h1></div>
+    <div><span class="over">${e(t.genre || 'Livre')}${t.adult?' · 18+':''}</span><h1>${e(t.title)}</h1></div>
     <p class="synopsis">${e(t.premise)}</p>
     ${button('sample:'+t.id,'Commencer l’histoire','book')}
-    ${button('edit:'+t.id,custom?'Modifier le scénario':'Personnaliser ce scénario','edit','secondary')}
+    ${button('edit:'+t.id,custom?'Modifier le livre':'Personnaliser ce livre','edit','secondary')}
+    ${button('exportBook','Exporter le livre en JSON','download','text')}
     ${t.hero?`<section><h3>Mon personnage</h3><p>${e(t.hero)}</p></section>`:''}
+    ${t.people?.length?`<section><h3>Personnages</h3><p>${t.people.map(p=>e(p.name)).join(' · ')}</p></section>`:''}
     <section><h3>Rythme de départ</h3><p>${rhythms[t.pace][0]}</p></section></article></div>`
 }
 export function settings(db, saved, status, back) {
@@ -108,9 +111,11 @@ export function journal(run, index) {
     <h2>Mémoire en début de scène</h2>
     <p class="memory">${e(m.summary||run.spec.premise)}</p>
     ${run.spec.hero?`<section><h3>Mon personnage</h3><p>${e(run.spec.hero)}</p></section>`:''}
-    ${run.spec.cast || m.cast.length ? `<section><h3>Personnages</h3>
+    ${run.spec.cast || run.spec.people?.length || m.cast.length || run.profiles.length ? `<section><h3>Personnages</h3>
+      ${(run.spec.people||[]).map(c=>`<p><b>${e(c.name)}</b> · ${e(c.appearance)}</p>`).join('')}
       ${run.spec.cast?`<p>${e(run.spec.cast)}</p>`:''}
       ${m.cast.map(c=>`<p><b>${e(c.name)}</b> · ${e(c.appearance)} ${e(c.state)}</p>`).join('')}</section>`:''}
+    ${run.profiles.length?`<section><h3>Mes fiches prioritaires</h3>${run.profiles.map(c=>`<p><b>${e(c.name)}</b> · ${e([c.appearance,c.personality,c.history,c.voice].filter(Boolean).join(' · '))}</p>`).join('')}</section>`:''}
     ${m.threads.length?`<section><h3>Fils à suivre</h3>${m.threads.map(t=>`<p>${e(t)}</p>`).join('')}</section>`:''}
     ${field('notes','Faits à toujours retenir',run.notes,1800,3,'Ces précisions accompagneront chaque nouveau tour.')}
     ${button('pin','Enregistrer les faits','check')}
