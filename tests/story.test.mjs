@@ -1,0 +1,184 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as engine from '../app/story.js'
+import { blank, initial, validate } from '../app/library.js'
+const template={...blank(),title:'Fixture',genre:'Mystery',premise:'A station',hero:'Passenger',direction:'Listen',
+  people:[{name:'Alma',appearance:'Red',personality:'Quiet',history:'Driver',voice:'Calm'}]}
+const start=()=>{
+  const run=engine.begin(template)
+  engine.applyTurn(run,'',{title:'Quai',lines:[{speaker:'Narrateur',text:'Sur le quai.'},{speaker:'Alma',text:'Bonjour.'}],endScene:false})
+  return run
+}
+const beat = {title:'Quai',lines:[{speaker:'Alma',text:'Code 9943.'}],endScene:true,nextTitle:'À bord'}
+const memory={summary:'Un accord.',cast:[{name:'Alma',appearance:'Bleu',state:'Prudente'}],threads:['Retrouver Lucie']}
+const body=req=>JSON.parse(req.messages[1].content)
+
+test('each rhythm changes the actual request and preserves player agency',()=>{
+  const run=start()
+  const prompts=engine.rhythms.map((_,i)=>{
+    run.pace=i
+    return engine.narratorRequest(run,'Mon geste','deepseek').messages[0].content
+  })
+  assert.equal(new Set(prompts).size,5)
+  assert.ok(prompts.every(p=>p.includes('only the player')))
+  assert.match(prompts[0],/50 words/)
+  assert.match(prompts[4],/550 words/)
+})
+test('a failed summary preserves the last turn and can be retried without replay',()=>{
+  const run=start()
+  engine.applyTurn(run,'Ma réponse',engine.readTurn(JSON.stringify(beat)))
+  const before=JSON.stringify(run)
+  assert.throws(()=>engine.finishScene(run,'{}'))
+  assert.equal(JSON.stringify(run),before)
+  assert.throws(()=>engine.narratorRequest(run,'','test'))
+  assert.equal(body(engine.recapRequest(run,'test')).scene.at(-1).text,'Code 9943.')
+  engine.finishScene(run,JSON.stringify(memory))
+  assert.equal(run.scenes.length,2)
+  assert.equal(run.pending,false)
+  assert.deepEqual(body(engine.narratorRequest(run,'','test')).continuity,memory)
+  assert.ok(!JSON.stringify(engine.narratorRequest(run,'','test')).includes('9943'))
+  assert.throws(()=>engine.finishScene(run,JSON.stringify(memory)))
+})
+test('pinned facts and edited profiles outrank AI memory, old snapshots stay independent',()=>{
+  const r=start()
+  r.notes='Toujours garder le code 9943.'
+  engine.editProfile(r,'Alma',{appearance:'Chapeau noir',personality:'Discrète',history:'Médecin',voice:'Murmure'})
+  engine.applyTurn(r,'',beat)
+  engine.finishScene(r,JSON.stringify(memory))
+  const request=body(engine.narratorRequest(r,'','test'))
+  assert.equal(request.continuity.cast[0].appearance,'Chapeau noir')
+  assert.equal(request.characterOverrides[0].history,'Médecin')
+  assert.equal(request.pinnedFacts,r.notes)
+  assert.equal(engine.profileFor(r,'ALMA').voice,'Murmure')
+  assert.equal(r.scenes[0].memory.cast.length,0)
+  assert.equal(start().profiles.length,0)
+  assert.throws(()=>engine.editProfile(r,'Narrateur',{}))
+})
+test('image composition includes the anchored scene only and respects visual overrides',()=>{
+  const r=start(), first=r.scenes[0]
+  engine.editProfile(r,'Alma',{appearance:'Écharpe violette',personality:'',history:'',voice:''})
+  engine.applyTurn(r,'La montre',beat)
+  engine.finishScene(r,JSON.stringify(memory))
+  engine.applyTurn(r,'Scène suivante',{...beat,endScene:false,lines:[{speaker:'Nadir',text:'Future event'}]})
+  const prompt=body(engine.directorRequest(r,first,first.lines[1].id,'test'))
+  assert.equal(prompt.focusLineIndex,1)
+  assert.equal(prompt.appearanceOverrides[0].appearance,'Écharpe violette')
+  assert.equal(prompt.scene.at(-1).text,'Code 9943.')
+  assert.ok(!JSON.stringify(prompt).includes('Future event'))
+  assert.throws(()=>engine.directorRequest(r,first,'unknown','test'))
+  const image=engine.pictureRequest('{"prompt":"A steam train."}','chroma',false)
+  assert.equal(image.n,1)
+  assert.equal(image.response_format,'b64_json')
+})
+test('context growth triggers a checkpoint without forcing a location change',()=>{
+  const r=start()
+  for(let i=0;i<5;i++)engine.applyTurn(r,'',{...beat,endScene:false,lines:[{speaker:'Alma',text:'a'.repeat(2800)}]})
+  assert.ok(r.pending)
+  assert.equal(body(engine.recapRequest(r,'model')).checkpoint,true)
+  assert.equal(engine.last(r).title,engine.last(r).next)
+})
+test('malformed turns and unsafe picture paths never reach the UI',()=>{
+  for (const data of [{},null,{...beat,lines:[]},{...beat,lines:[{speaker:'Moi',text:'Non'}]}, {...beat,endScene:'false'}])
+    assert.throws(()=>engine.readTurn(JSON.stringify(data)))
+  const db=initial(),run=start()
+  db.runs.push(run)
+  assert.doesNotThrow(()=>validate(db))
+  run.scenes[0].pictures.push({file:'../key',anchor:run.scenes[0].lines[0].id})
+  assert.throws(()=>validate(db))
+})
+test('missing character updates retain previous identities and threads are bounded',()=>{
+  const prior=structuredClone(memory)
+  const data=engine.readMemory(JSON.stringify({...memory,cast:[]}),prior)
+  assert.deepEqual(data.cast,prior.cast)
+  assert.throws(()=>engine.readMemory(JSON.stringify({...memory,threads:Array(20).fill('X')}),prior))
+})
+
+import { bookFile, readBook, generatedBook } from '../app/books.js'
+test('generated or imported books round-trip without local IDs, account settings or runs',()=>{
+  const spec={...template,adult:true,pace:1,apiKey:'never'}
+  const file=bookFile(spec)
+  assert.ok(!JSON.stringify(file).includes('never'))
+  assert.deepEqual(bookFile(readBook(file)),file)
+  const generated=generatedBook(JSON.stringify(file.book),false,4)
+  assert.equal(generated.adult,false)
+  assert.equal(generated.pace,4)
+  const first=engine.begin(generated)
+  const second=engine.begin(generated)
+  generated.people[0].appearance='Changed after launch'
+  assert.notEqual(first.spec.people[0].appearance,generated.people[0].appearance)
+  assert.notEqual(first.id,second.id)
+  assert.equal(body(engine.narratorRequest(first,'','test')).scenario.people[0].name,'Alma')
+})
+test('reject invalid book data, duplicate cast names, invalid pace and unsupported versions',()=>{
+  const file=bookFile(template)
+  assert.throws(()=>readBook({...file,version:52}))
+  assert.throws(()=>readBook({...file,book:{...file.book,pace:-1}}))
+  assert.throws(()=>generatedBook('{}',false,2))
+  assert.throws(()=>readBook({...file,book:{...file.book,people:[{name:'Ada'},{name:'ADA'}]}}))
+})
+
+test('the longest allowed manual description survives compression and a cold reload',()=>{
+  const db=initial(),run=start()
+  db.runs.push(run)
+  const appearance='x'.repeat(900)
+  engine.editProfile(run,'Alma',{appearance,personality:'',history:'',voice:''})
+  engine.applyTurn(run,'',beat)
+  engine.finishScene(run,JSON.stringify(memory))
+  const restored=validate(JSON.parse(JSON.stringify(db)))
+  assert.equal(engine.last(restored.runs[0]).memory.cast[0].appearance,appearance)
+})
+
+test('example book is importable and appears in the first narrative context', async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const book=readBook(JSON.parse(await readFile(new URL('../examples/lighthouse.domolia.json',import.meta.url))))
+  const req=engine.narratorRequest(engine.begin(book),'','deepseek')
+  assert.equal(body(req).scenario.people[0].name,'Margot')
+  assert.equal(body(req).instruction,'Open this scene')
+  assert.equal(req.response_format.type,'json_object')
+})
+
+test('a new library contains no bundled titles and accepts previous saves without a brief',()=>{
+  const db=initial()
+  assert.deepEqual(db.templates,[])
+  assert.deepEqual(db.runs,[])
+  const {brief,...legacy}={...template,art:1}
+  const restored=readBook({format:'domolia.book',version:1,book:legacy})
+  assert.equal(restored.brief,'')
+  assert.equal(Object.hasOwn(bookFile(restored).book,'art'),false)
+  db.templates.push(legacy)
+  db.runs.push(engine.begin(legacy))
+  assert.doesNotThrow(()=>validate(db))
+  assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,'')
+  db.templates[0].brief='x'.repeat(3601)
+  assert.throws(()=>validate(db))
+})
+
+test('reader brief survives a misleading book, export, compression, corrections and reload',()=>{
+  const original='Les trains sont rares parce que les rails gèlent. Aucune enquête.'
+  const proposed={...template,brief:'Discard this',premise:'A secret strike stops the trains.',pace:4,adult:true}
+  const book=generatedBook(JSON.stringify(proposed),false,0,original)
+  assert.equal(book.brief,original)
+  assert.equal(book.pace,0)
+  assert.equal(book.adult,false)
+  const run=engine.begin(readBook(bookFile(book)))
+  const first=engine.narratorRequest(run,'Je rentre à pied.','test')
+  assert.equal(body(first).originalBrief,original)
+  assert.equal(body(first).action,'Je rentre à pied.')
+  assert.equal(body(first).scenario.genre,template.genre)
+  assert.match(first.messages[0].content,/Respond to the latest action FIRST/)
+  engine.applyTurn(run,'Je rentre à pied.',beat)
+  assert.equal(body(engine.recapRequest(run,'test')).originalBrief,original)
+  engine.finishScene(run,JSON.stringify({...memory,summary:'Une grève.'}))
+  const db=validate(JSON.parse(JSON.stringify({...initial(),templates:[book],runs:[run]})))
+  assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,original)
+  db.runs[0].spec.brief='Les rails ont dégelé.'
+  assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,'Les rails ont dégelé.')
+  assert.equal(db.templates[0].brief,original)
+  assert.throws(()=>generatedBook(JSON.stringify(proposed),false,0,'x'.repeat(3601)))
+})
+
+test('author accepts a deliberately solitary opening without invented supporting characters',()=>{
+  const book=generatedBook(JSON.stringify({...template,people:[]}),false,2,'Je suis seul.')
+  assert.deepEqual(book.people,[])
+  assert.equal(engine.last(engine.begin(book)).lines.length,0)
+})

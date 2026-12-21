@@ -1,0 +1,425 @@
+import { beginTrace, openLogs, backFromLogs } from './logview.js'
+import * as engine from './story.js'
+import { blank, restore, save, validate, validModel, filePattern } from './library.js'
+import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
+import { normalizePeople, bookFile, readBook, authorRequest, generatedBook } from './books.js'
+import * as views from './views.js'
+
+const $ = selector => document.querySelector(selector)
+const app = $('#app'), sheet = $('#sheet')
+const api = window.nativeCall
+const errors = {
+  people:'Donne un nom unique à chaque personnage. Un livre peut en contenir 12.',
+  book:'Livre incomplet ou au mauvais format. Vérifie le fichier ou relance la génération.',
+  profiles:'Limite de 24 fiches personnalisées par histoire atteinte.',
+  key:'Saisis ta clé OpenUncensored dans les réglages.',
+  vault:'Clé inaccessible. Efface-la puis saisis-la à nouveau.',
+  device:'Le service Android est indisponible. Relance Domolia et mets à jour Android System WebView.',
+  dns:'Adresse introuvable. Vérifie le réseau et le DNS.',
+  tls:'La connexion sécurisée a échoué.',
+  connect:'Connexion au serveur refusée.',
+  upstream:'Le fournisseur a interrompu la génération. Consulte le journal IA.',
+  incomplete:'Flux interrompu. Le livre incomplet n’a pas été enregistré.',
+  network:'Connexion impossible. Vérifie ton accès Internet.',
+  timeout:'La réponse a pris trop de temps. Vérifie tes crédits avant de réessayer.',
+  format:'Réponse du modèle illisible. Réessaie ou change de modèle dans les réglages.',
+  hero:'Le narrateur a tenté de jouer ton rôle. Réessaie.',
+  picture:'L’image reçue est illisible.', length:'Réponse trop longue. Essaie un rythme plus court.',
+  size:'La réponse ou la requête dépasse la taille permise.',
+  archive:'Sauvegarde illisible ou incompatible. La bibliothèque est inchangée.',
+  storage:'Échec de l’enregistrement. Vérifie le stockage disponible.',
+  http401:'Clé refusée. Vérifie la clé enregistrée.', http403:'Accès refusé par OpenUncensored.',
+  http402:'Crédits insuffisants sur cette clé.', http429:'Trop de demandes. Patiente avant de réessayer.',
+  http400:'Demande refusée. Vérifie les modèles et les consignes.', http404:'Modèle ou service introuvable.',
+  http422:'Paramètres refusés par le modèle.', http503:'Modèle momentanément indisponible.'
+}
+const describe = err => errors[err.message] || 'La demande a échoué. Vérifie tes réglages puis réessaie.'
+let db, page='home', previous='home', item, run, index=0, draft='', saved=false
+let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false
+let busy=false, idea={idea:'',adult:false,pace:2}
+const find = id => db.templates.find(s=>s.id===id)
+function notify(text) {
+  const toast = $('#toast')
+  clearTimeout(toastTimer)
+  toast.textContent = text
+  toast.hidden = false
+  toastTimer = setTimeout(()=> {toast.hidden = true},4500)
+}
+function close() { if (sheet.open) sheet.close() }
+function show(html,modal='') {
+  sheet.className = modal
+  sheet.innerHTML = control('close','close','Fermer','sheetClose plain') + html
+  sheet.showModal()
+  sheet.scrollTop=0
+}
+function confirmAction(title,note,action,label) {
+  show(`<div class="stack"><h2>${e(title)}</h2><p>${e(note)}</p>
+    ${button(action,label,'check','secondary danger')+button('close','Annuler','','text')}</div>`)
+}
+function resizeDraft() {
+  const field = $('#draft')
+  if (!field) return
+  field.style.height='auto'
+  field.style.height=Math.min(136,field.scrollHeight)+'px'
+}
+function render(position='keep') {
+  close()
+  const top = $('.scroll')?.scrollTop || 0
+  if (page==='home') app.innerHTML=views.home(db)
+  if (page==='library') app.innerHTML=views.library(db)
+  if (page==='info') app.innerHTML=views.info(item)
+  if (page==='generate') app.innerHTML=heading('Générer un livre','back',control('logs','list','Journal IA','plain'))+
+    `<div class="scroll">${ideaForm(idea,saved)}</div>`
+  if (page==='edit'||page==='reframe') {
+    const active=page==='reframe'
+    app.innerHTML=heading(active?'Recadrer l’histoire':editing?'Modifier le livre':'Nouveau livre')+
+      `<div class="scroll">${editForm(active?{...run.spec,pace:run.pace}:item,active)}</div>
+      <footer><button class="primary" type="submit" form="edit">${icon('check')}${active?'Appliquer à cette histoire':'Enregistrer le livre'}</button></footer>`
+  }
+  if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved)
+  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat)
+  resizeDraft()
+  const scroll=$('.scroll')
+  if (scroll) scroll.scrollTop=position==='bottom'?scroll.scrollHeight:position==='top'?0:top
+}
+function go(next,position='top') { page=next; error=''; render(position) }
+function back() {
+  if (backFromLogs()) return true
+  if (sheet.open) { close(); return true }
+  if (busy) { notify('Une opération est en cours.'); return true }
+  if (page==='home') return false
+  if (page==='reframe'||(page==='settings' && fromChat)) go('chat','bottom')
+  else if (['edit','info','generate'].includes(page)) go(previous)
+  else go('home')
+  return true
+}
+window.domoliaBack=back
+window.addEventListener('cancel-ai',()=>operation?.abort())
+function openRun(r) {
+  run=r; index=r.scenes.length-1
+  if (index && !r.scenes[index].lines.length) index--
+  draft=''
+  go('chat','bottom')
+}
+
+async function transaction(change) {
+  const before = structuredClone(db)
+  try {
+    change()
+    await save(validate(db))
+  } catch (problem) {
+    db=before
+    if (run) run=db.runs.find(r=>r.id===run.id)
+    throw problem
+  }
+}
+function activity(text) {
+  working=text
+  if (page==='chat') render()
+}
+async function request(kind, op, body, accept=value=>value) {
+  const trace=beginTrace(kind,op,body)
+  try {
+    const value=await api(op,body,operation.signal,trace.progress)
+    trace.received(value)
+    const result=await accept(value)
+    trace.end()
+    return result
+  } catch (problem) {
+    trace.end(problem.message || 'unknown')
+    throw problem
+  }
+}
+async function recap() {
+  activity('Le narrateur résume la scène…')
+  await request('recap','chat',engine.recapRequest(run,db.models.text),
+    result=>transaction(()=>engine.finishScene(run,result.text)))
+}
+async function send(input) {
+  if (run.pending) return recap()
+  if (index!==run.scenes.length-1) return
+  const firstReply=run.scenes[index].lines.length+(input?1:0)
+  activity('Le narrateur écrit…')
+  if (input) {
+    $('.thread').insertAdjacentHTML('beforeend',`<div class="line mine"><div class="bubble"><span class="by">Moi</span><span class="speech">${e(input)}</span></div></div>`)
+    $('#thread').scrollTop=$('#thread').scrollHeight
+  }
+  const turn=await request('turn','chat',engine.narratorRequest(run,input,db.models.text),
+    result=>engine.readTurn(result.text))
+  await transaction(()=>engine.applyTurn(run,input,turn))
+  draft=''
+  working=''
+  render('bottom')
+  // Keep the start of a long reply in view, especially at the reading preset.
+  const first=$('.thread').querySelectorAll('[data-line]')[firstReply]
+  first?.scrollIntoView({block:'start'})
+  if (run.pending) await recap()
+}
+async function illustrate() {
+  const current=run.scenes[index]
+  const anchor=selected
+  activity('Composition de la scène…')
+  const payload=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text),
+    result=>engine.pictureRequest(result.text,db.models.image,run.spec.adult))
+  activity('Illustration en cours…')
+  const {file}=await request('image','image',payload,result=>{
+    if (!filePattern.test(result.file)) throw new Error('picture')
+    return result
+  })
+  try { await transaction(()=>current.pictures.push({anchor,file})) }
+  catch (err) { await api('unlink',{file}); throw err }
+  return file
+}
+function selectLine(id) {
+  if (busy || sheet.open || page!=='chat') return
+  selected=id
+  const scene=run.scenes[index]
+  const line=scene.lines.find(l=>l.id===id)
+  if (!line) return
+  const person=line.role==='story' && engine.fold(line.speaker)!=='narrateur'
+  show(`<div class="stack"><h2>${e(person?line.speaker:scene.title)}</h2>
+    <p class="quote">${e(line.text.slice(0,175))}${line.text.length>175?'…':''}</p>
+    ${person?button('profile','Fiche du personnage','edit','secondary'):''}
+    <p>La composition utilise toute cette scène, en privilégiant ce moment. Un appel de texte et une image seront facturés par OpenUncensored.</p>
+    ${saved?button('illustrate','Générer une image','image'):button('connect','Connecter OpenUncensored','key')}</div>`)
+}
+async function checkKey() {
+  status={text:'Vérification en cours…'}
+  render()
+  try {
+    const {balance}=await request('credits','credits',{},value=>{
+      if (!Number.isFinite(value.balance)) throw new Error('format')
+      return value
+    })
+    const amount=balance.toLocaleString('fr-FR',{maximumFractionDigits:4,minimumFractionDigits:2})
+    status={good:balance>0,text:'Clé valide · '+amount+' $ US'+(balance<=0?' · Solde épuisé':'')}
+  } catch (err) {status={text:describe(err)}}
+  render()
+}
+async function action(command) {
+  const [op,id]=command.split(':')
+  if (op==='logs'||op==='liveLog') return openLogs(op==='liveLog')
+  if (op==='stop') { operation?.abort(); return }
+  if (op==='close') { close(); return }
+  if (busy) return
+  if (op==='back') return back()
+  if (op==='home'||op==='library') {fromChat=false; return go(op)}
+  if (op==='settings'||op==='connect') {fromChat=op==='connect'; return go('settings')}
+  if (op==='generate'||op==='variant') {
+    if (op==='variant') idea={idea:item.brief,adult:item.adult,pace:item.pace}
+    previous=page==='home'?'home':'library'
+    return go('generate')
+  }
+  if (op==='reframe') return go('reframe')
+  if (op==='addPerson') {
+    if (document.querySelectorAll('.person').length>=12) return notify(describe(new Error('people')))
+    $('#people').insertAdjacentHTML('beforeend',profileEditor())
+    $('#people .person:last-child input').focus()
+    return
+  }
+  if (op==='info') {previous=page; item=find(id); return go('info')}
+  if (op==='create'||op==='edit') {
+    if (page!=='info') previous=page
+    const base=op==='edit'?find(id):null
+    editing=!!base
+    item=base?{...base}:blank()
+    return go('edit')
+  }
+  if (op==='run') return openRun(db.runs.find(r=>r.id===id))
+  if (op==='manage') {
+    const r=db.runs.find(s=>s.id===id)
+    return show(`<div class="stack"><h2>${e(r.spec.title)}</h2>${button('run:'+id,'Reprendre','book')}
+      ${button('erase:'+id,'Supprimer cette histoire','trash','secondary danger')}</div>`)
+  }
+  if (op==='remove') return confirmAction('Supprimer ce livre ?','Les histoires commencées seront conservées.','removeOK:'+id,'Supprimer')
+  if (op==='erase') return confirmAction('Supprimer cette histoire ?','Toutes ses scènes et illustrations seront effacées.','eraseOK:'+id,'Supprimer')
+  if (op==='dismiss') {error=''; return render()}
+  if (op==='profile') {
+    const name=run.scenes[index].lines.find(l=>l.id===selected).speaker
+    const profile=engine.profileFor(run,name)
+    const memory=run.scenes[index].memory.cast.find(c=>engine.fold(c.name)===engine.fold(name))
+    return show(`<form id="profileForm" class="stack"><h2>${e(name)}</h2>
+      <p class="hint">Tes indications priment sur les résumés dans cette histoire. Elles guideront les prochaines réponses et illustrations.</p>
+      ${memory?'<p>'+e(memory.state)+'</p>':''}
+      ${Object.entries(engine.profileFields).map(([key,label])=>field(key,label,profile[key],900,3,'À définir…')).join('')}
+      <button class="primary" type="submit">${icon('check')}Enregistrer la fiche</button></form>`)
+  }
+  if (op==='rhythm') return show(views.rhythmPanel(run.pace))
+  if (op==='journal') return show(views.journal(run,index))
+  if (op==='zoom' && filePattern.test(id)) return show(`<img src="pictures/${id}" alt="Illustration agrandie">`,'zoom')
+  if (op==='clear') return confirmAction('Effacer la clé ?','Tes histoires restent sur ce téléphone.','clearOK','Effacer la clé')
+  if (op==='import') return confirmAction('Restaurer la bibliothèque ?','Cette opération remplacera tes histoires, scénarios et réglages de modèles. Ta clé restera en place.','importOK','Choisir une sauvegarde')
+  busy=true
+  operation=new AbortController()
+  let picture
+  error=''
+  try {
+    if (op==='authorKey'||op==='write') {
+      idea={idea:$('#idea').value,adult:$('#adult').checked,pace:Number($('#pace').value)}
+      if (op==='authorKey') {
+        saved=(await api('key')).saved
+        status={}
+        return render()
+      }
+      if (!idea.idea.trim()) return notify('Décris ton idée en quelques mots.')
+      const form=$('#author')
+      form.setAttribute('aria-busy','true')
+      form.querySelector('button[type=submit]').disabled=true
+      form.insertAdjacentHTML('beforeend',`<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>Écriture · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>`)
+      form.querySelector('.work').scrollIntoView()
+      const t=await request('book','chat',authorRequest(idea.idea,idea.adult,db.models.text),
+        answer=>generatedBook(answer.text,idea.adult,idea.pace,idea.idea))
+      await transaction(()=>db.templates.unshift(t))
+      item=t; previous='library'; idea={idea:'',adult:false,pace:2}; go('info')
+    } else if (op==='exportBook') {
+      await api('bookOut',{document:bookFile(item)})
+      notify('Livre exporté en JSON.')
+    } else if (op==='importBook') {
+      const t=readBook((await api('bookIn')).document)
+      item=t; previous='library'; editing=false; go('edit')
+      notify('Vérifie le livre avant de l’enregistrer.')
+    } else if (op==='start') {
+      const r=engine.begin(find(id))
+      await transaction(()=>db.runs.unshift(r))
+      openRun(r)
+      if (!r.scenes[0].lines.length && saved) await send('')
+    } else if (op==='saveProfile') {
+      const name=run.scenes[index].lines.find(l=>l.id===selected).speaker
+      const values=Object.fromEntries(new FormData($('#profileForm')))
+      await transaction(()=>engine.editProfile(run,name,values))
+      notify('Fiche enregistrée pour cette histoire.')
+    } else if (op==='saveTemplate') {
+      const form=new FormData($('#edit'))
+      const active=page==='reframe'
+      const t={...(active?run.spec:item),pace:Number($('#pace').value),adult:$('#adult').checked}
+      if (!active) t.title=form.get('title').trim()
+      for (const key of ['genre','brief','premise','hero','cast','direction']) t[key]=form.get(key).trim()
+      t.people=normalizePeople(Array.from(document.querySelectorAll('#people .person')).map(person=>{
+        const values=[...person.querySelectorAll('input, textarea')].map(f=>f.value.trim())
+        const [name,appearance,personality,history,voice]=values
+        if (!name) {person.open=true; person.querySelector('input').focus(); throw new Error('people')}
+        return {name,appearance,personality,history,voice}
+      }))
+      if (!t.title || !t.premise) return notify('Indique un titre et une situation de départ.')
+      if (active) {
+        await transaction(()=>{run.spec=t;run.pace=t.pace;run.updated=Date.now()})
+        go('chat','bottom')
+        return notify('Tes corrections guideront la prochaine réponse.')
+      }
+      await transaction(()=>{ db.templates=[t,...db.templates.filter(s=>s.id!==t.id)] })
+      item=t; previous='library'; go('info')
+    } else if (op==='removeOK') {
+      await transaction(()=>{ db.templates=db.templates.filter(t=>t.id!==id) })
+      go('library')
+    } else if (op==='eraseOK') {
+      const pictures=db.runs.find(r=>r.id===id).scenes.flatMap(s=>s.pictures)
+      await transaction(()=>{ db.runs=db.runs.filter(r=>r.id!==id) })
+      go('home')
+      for (const p of pictures) await api('unlink',{file:p.file})
+    } else if (op==='key') {
+      saved=(await api('key')).saved
+      status={}
+      if (saved) await checkKey()
+    } else if (op==='check') await checkKey()
+    else if (op==='clearOK') {saved=(await api('clear')).saved; status={}; render()}
+    else if (op==='saveModels'||op==='defaults') {
+      const pair=op==='defaults'?{...engine.models}:{text:$('#text').value.trim(),image:$('#image').value.trim()}
+      if (!validModel(pair.text)||!validModel(pair.image)) return notify('Identifiant de modèle invalide.')
+      await transaction(()=>{db.models=pair})
+      render(); notify('Modèles enregistrés.')
+    } else if (op==='pace'||op==='pin') {
+      await transaction(()=>{
+        if (op==='pace') run.pace=Number($('#pace').value)
+        else run.notes=$('#notes').value.trim()
+      })
+      render(); notify(op==='pace'?'Rythme mis à jour.':'Faits enregistrés.')
+    } else if (op==='scene') {
+      index=Number(id); render('top')
+      if (!run.scenes[index].lines.length && saved) await send('')
+    } else if (op==='continue'||op==='send') await send(op==='send'?draft.trim():'')
+    else if (op==='recap') await recap()
+    else if (op==='illustrate') picture=await illustrate()
+    else if (op==='export') {
+      await api('export',{library:db})
+      notify('Bibliothèque exportée, sans la clé API.')
+    } else if (op==='importOK') {
+      close()
+      const before=db.runs.flatMap(r=>r.scenes.flatMap(s=>s.pictures))
+      const next=validate((await api('import')).library)
+      await transaction(()=>{db=next})
+      for (const p of before) await api('unlink',{file:p.file})
+      fromChat=false; go('home'); notify('Bibliothèque restaurée.')
+    }
+  } catch (problem) {
+    const message=problem.message==='cancel'?'':describe(problem)
+    if (page==='chat') error=message
+    else if (message) notify(message)
+  } finally {
+    busy=false; operation=null; working=''
+    if (page==='generate' && $('#author').hasAttribute('aria-busy')) render()
+    if (page==='chat') {
+      render()
+      if (picture) {
+        const image=app.querySelector(`[data-act="zoom:${picture}"]`)
+        image?.scrollIntoView({block:'center'})
+      }
+    }
+  }
+}
+
+document.addEventListener('submit', event=>{
+  event.preventDefault()
+  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels'}[event.target.id]
+  if (op) action(op)
+})
+document.addEventListener('input', ({target})=>{
+  if (target.closest('.person') && target.name.endsWith('name'))
+    target.closest('.person').querySelector('summary').textContent=target.value||'Nouveau personnage'
+  if (target.id==='draft') {
+    draft=target.value
+    const send=$('.sendButton')
+    send.innerHTML=draft.trim()?icon('send'):'Continuer '+icon('next')
+    send.setAttribute('aria-label',draft.trim()?'Envoyer':'Continuer')
+    resizeDraft()
+  }
+  if (target.id==='pace') {
+    $('#paceLabel').textContent=engine.rhythms[target.value][0]
+    $('#paceHint').textContent=engine.rhythms[target.value][1]
+  }
+})
+let hold
+function release() {clearTimeout(hold?.timer); hold=null}
+document.addEventListener('pointerdown', event=>{
+  const line=event.target.closest('[data-line]')
+  if (!line) return
+  release()
+  hold={x:event.clientX,y:event.clientY,timer:setTimeout(()=>selectLine(line.dataset.line),500)}
+})
+document.addEventListener('pointermove',event=>{
+  if (hold && Math.hypot(event.clientX-hold.x,event.clientY-hold.y)>9) release()
+})
+for (const name of ['pointerup','pointercancel','scroll']) document.addEventListener(name,release,true)
+document.addEventListener('contextmenu',event=>{
+  const line=event.target.closest('[data-line]')
+  if (line) {event.preventDefault();release();selectLine(line.dataset.line)}
+})
+document.addEventListener('click', event=>{
+  const control=event.target.closest('[data-act]')
+  if (control?.dataset.act==='dropPerson') control.closest('.person').remove()
+  else if (control) action(control.dataset.act)
+  else if (event.target===sheet && event.clientY<sheet.getBoundingClientRect().top) close()
+  else if (event.detail===0 && event.target.closest('[data-line]')) selectLine(event.target.closest('[data-line]').dataset.line)
+})
+async function init() {
+  try {
+    db=await restore()
+    render()
+    const access=await api('status')
+    saved=access.saved
+    if (page==='settings'||page==='chat') render()
+  } catch (problem) {
+    if (db) notify(describe(problem))
+    else app.textContent=describe(problem)
+  }
+}
+init()
