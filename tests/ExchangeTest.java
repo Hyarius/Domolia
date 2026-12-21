@@ -96,6 +96,26 @@ public final class ExchangeTest {
         check(!log.toString().contains("private-image"));
         run(new Wire(200,false,"{\"data\":{\"remaining_usd\":42.28,\"top_up_url\":\"private-link\"}}"),"credits");
         check(!log.toString().contains("private-link"));
+        // A terminal stop frame can arrive without a separate [DONE] sentinel.
+        JSONObject stopped = run(new Wire(200, false, first + last.replace("data: [DONE]", "")), "chat");
+        check("La forêt d’été".equals(Provider.completion(stopped).getString("text")));
+        String blocks = "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Des \"},"
+                + "{\"type\":\"thinking\",\"text\":\"private-thought\"},{\"type\":\"text\",\"text\":\"îles\"}]}}]}";
+        check("Des îles".equals(Provider.completion(run(new Wire(200, true, blocks), "chat")).getString("text")));
+        check(!log.toString().contains("private-thought"));
+        String typed = "data: " + blocks.replace("message", "delta") + "\n\ndata: [DONE]\n\n";
+        check("Des îles".equals(Provider.completion(run(new Wire(200,true,typed), "chat")).getString("text")));
+        check(!log.toString().contains("private-thought"));
+        for (String reason : new String[]{"length", "content_filter", "stop"}) {
+            try {
+                Provider.completion(run(new Wire(200,true,"data: {\"choices\":[{\"finish_reason\":\"" + reason
+                        + "\",\"delta\":{}}]}\n\ndata: [DONE]\n\n"), "chat"));
+                throw new AssertionError("Expected failure");
+            } catch (Provider.Failure problem) {
+                String expected = reason.equals("stop") ? "empty" : reason.equals("length") ? "length" : "filtered";
+                check(expected.equals(problem.getMessage()));
+            }
+        }
         Wire models = new Wire(200, false, "{\"data\":[{\"id\":\"writer\",\"modality\":\"text\"},"
                 + "{\"id\":\"offline\",\"available\":false},{\"id\":\"video\",\"modality\":\"video\"}]}");
         JSONObject texts = Provider.catalog(run(models, "textModels"), false);

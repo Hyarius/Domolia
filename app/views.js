@@ -1,6 +1,6 @@
 import { defaultArt, styles } from './art.js'
 import { e, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
-import { rhythms, models } from './story.js'
+import { rhythms, models, inputModes } from './story.js'
 
 function row(spec, action, detail, extra='') {
   return `<article class="entry"><button class="select" data-act="${action}">
@@ -114,16 +114,21 @@ export function settings(db, saved, status, back, catalog={}) {
     </section>
     </div></div>${back?'':nav('settings')}`
 }
-export function chat(run, index, draft, working, error, saved) {
+export const inputHints={auto:'Parler ou agir…',speech:'Tes paroles exactes…',action:'Décris ton geste…'}
+export function chat(run, index, draft, working, error, saved, mode='auto') {
   const s = run.scenes[index]
   const history = index < run.scenes.length-1
   const empty = !s.lines.length
   const busy = working ? `<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>${e(working)} · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>` : ''
   const warning = error ? `<div class="problem" role="alert">${e(error)}${control('dismiss','close','Fermer','plain')}</div>`:''
-  const composer = `<form id="composer" class="compose">
-    <textarea id="draft" rows="1" maxlength="2400" aria-label="Ma réponse" placeholder="Parler ou agir…">${e(draft)}</textarea>
+  const composer = `<form id="composer">
+    <div class="modes" role="group" aria-label="Interprétation du message">
+      ${Object.entries(inputModes).map(([id,label])=>`<button type="button" data-act="mode:${id}" aria-pressed="${id===mode}">${label}</button>`).join('')}
+    </div>
+    <div class="compose">
+    <textarea id="draft" rows="1" maxlength="2400" aria-label="Ma réponse" placeholder="${inputHints[mode]}">${e(draft)}</textarea>
     <button class="sendButton" type="submit" aria-label="${draft.trim()?'Envoyer':'Continuer'}">${draft.trim()?icon('send'):'Continuer '+icon('next')}</button>
-  </form>`
+  </div></form>`
   return `<header class="reader">${control('home','back','Retour aux histoires','plain')}
     <button class="readerTitle" data-act="journal"><b>${e(run.spec.title)}</b><small>Scène ${index+1} · ${rhythms[run.pace][0]}</small></button>
     ${control('logs','list','Journal IA','plain')+control('journal','book','Scènes et mémoire','plain')+control('rhythm','pace','Régler le rythme','plain')}</header>

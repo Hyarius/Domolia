@@ -1,5 +1,6 @@
 package fr.domolia.story;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
@@ -53,6 +54,23 @@ final class Exchange {
         return text.substring(0, CAP) + "… [tronqué]";
     }
 
+    // Some compatible hosts deliver typed text blocks instead of one string.
+    // Do not stringify the array: it can also contain reasoning and other private fields.
+    static String visibleText(JSONObject message) {
+        Object value = message.opt("content");
+        if (value instanceof String) return (String) value;
+        if (!(value instanceof JSONArray)) return "";
+        JSONArray parts = (JSONArray) value;
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < parts.length(); i++) {
+            JSONObject part = parts.optJSONObject(i);
+            if (part == null || !(part.opt("text") instanceof String)) continue;
+            String type = part.optString("type");
+            if ("text".equals(type) || "output_text".equals(type)) text.append(part.optString("text"));
+        }
+        return text.toString();
+    }
+
     private void response(JSONObject packet) throws Exception {
         JSONObject details = new JSONObject();
         JSONObject usage = packet.optJSONObject("usage");
@@ -77,7 +95,7 @@ final class Exchange {
             if (choice != null) {
                 if (!choice.isNull("finish_reason")) details.put("finish_reason",safe(choice.optString("finish_reason")));
                 JSONObject message = choice.optJSONObject("message");
-                if (message != null && !message.isNull("content")) details.put("text",safe(message.optString("content")));
+                if (message != null && !message.isNull("content")) details.put("text",safe(visibleText(message)));
             }
         }
         emit("decode", details);
@@ -136,9 +154,20 @@ final class Exchange {
             } catch (Exception ignored) { /* Always retain the HTTP status. */ }
             throw new Provider.Failure("http" + code);
         }
-        try (InputStream input = connection.getInputStream()) {
+        try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream())) {
             String mime = headers.optString("Content-Type").toLowerCase(Locale.ROOT);
-            if (stream && mime.contains("text/event-stream")) return readStream(input);
+            if (stream) {
+                // A proxy can strip the SSE MIME type or return an ordinary JSON completion.
+                input.mark(1024);
+                int first = -1;
+                for (int i = 0; i < 512; i++) {
+                    first = input.read();
+                    if (first < 0 || !Character.isWhitespace(first)) break;
+                }
+                input.reset();
+                if (first != '{' && (mime.contains("text/event-stream") || first == ':' ||
+                        first == 'd' || first == 'e')) return readStream(input);
+            }
             String raw = readText(input, image ? 16 * MB : MB, false);
             JSONObject result;
             try { result = new JSONObject(raw); }
@@ -216,7 +245,9 @@ final class Exchange {
                 if (choice != null) {
                     if (!choice.isNull("finish_reason")) finish = choice.optString("finish_reason");
                     JSONObject delta = choice.optJSONObject("delta");
-                    if (delta != null && delta.opt("content") instanceof String) content.append(delta.getString("content"));
+                    if (delta != null) content.append(visibleText(delta));
+                    else if (content.length() == 0 && choice.optJSONObject("message") != null)
+                        content.append(visibleText(choice.optJSONObject("message")));
                 }
                 if (content.length() > MB) throw new Provider.Failure("size");
                 progress(true, false);
@@ -224,12 +255,12 @@ final class Exchange {
         } finally {
             progress(true, true);
         }
-        if (!done) throw new Provider.Failure("incomplete");
+        if (!done && !"stop".equals(finish) && !"length".equals(finish))
+            throw new Provider.Failure("incomplete");
         JSONObject message = new JSONObject().put("content", content.toString());
         JSONObject choice = new JSONObject().put("message", message).put("finish_reason", finish);
         merged.put("choices", new JSONArray().put(choice));
         response(merged);
-        if (content.length() == 0) throw new Provider.Failure("format");
         return merged;
     }
 }

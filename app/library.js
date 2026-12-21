@@ -1,5 +1,5 @@
 import { defaultArt, validArt, validIdentities } from './art.js'
-import { newId, models, profileFields } from './story.js'
+import { newId, models, profileFields, inputModes } from './story.js'
 
 export const blank = () => ({id: newId(), title:'', genre:'', premise:'', hero:'', cast:'', direction:'', brief:'', pace:2, adult:false})
 export const initial = () => ({version:1, templates:[], runs:[], models:{...models}, art:{...defaultArt}})
@@ -15,14 +15,21 @@ const validSpec = s => (s.people === undefined || (validProfiles(s.people) && s.
   (s.brief === undefined || string(s.brief,3600)) && pace(s.pace) && typeof s.adult === 'boolean'
 function validScene(s) {
   const m = s.memory
-  const progress = s.progress
-  if (progress !== undefined && !(Number.isSafeInteger(progress.continues) && progress.continues >= 0 &&
-      Array.isArray(progress.changes) && progress.changes.length <= 3 && progress.changes.every(t=>string(t,240)))) return false
+  const progress = p => Number.isSafeInteger(p.continues) && p.continues >= 0 &&
+    Array.isArray(p.changes) && p.changes.length <= 3 && p.changes.every(t=>string(t,240))
+  if (s.progress !== undefined && !progress(s.progress)) return false
+  if (s.lastTurn !== undefined) {
+    const {offset,title,before}=s.lastTurn
+    if (!Number.isInteger(offset) || offset<0 || offset>=s.lines.length || !string(title,90) || !progress(before)) return false
+    const reply=s.lines.slice(offset+(s.lines[offset].role==='player'?1:0))
+    if (!reply[0]?.turnStart || reply.some((l,i)=>l.role!=='story' || (i>0 && l.turnStart))) return false
+  }
   return string(s.title,90) && string(m.summary,3000) && Array.isArray(m.cast) && m.cast.length <= 32 &&
     m.cast.every(c => string(c.name,60) && string(c.appearance,900) && string(c.state,450)) &&
     Array.isArray(m.threads) && m.threads.length <= 8 && m.threads.every(t => string(t,260)) &&
     Array.isArray(s.lines) && s.lines.length <= 120 && s.lines.every(l => idPattern.test(l.id) &&
-      ['story','player'].includes(l.role) && string(l.text,3000) && string(l.speaker,60)) &&
+      ['story','player'].includes(l.role) && (l.turnStart===undefined || typeof l.turnStart==='boolean') &&
+      (l.mode===undefined || (typeof l.mode==='string' && Object.hasOwn(inputModes,l.mode))) && string(l.text,3000) && string(l.speaker,60)) &&
     Array.isArray(s.pictures) && s.pictures.every(p => filePattern.test(p.file) &&
       (p.shot === undefined || string(p.shot,200)) && (p.identities === undefined || validIdentities(p.identities)) &&
       s.lines.some(l => l.id === p.anchor)) &&

@@ -12,6 +12,7 @@ const start=()=>{
 const beat = {title:'Quai',lines:[{speaker:'Alma',text:'Code 9943.'}],endScene:true,nextTitle:'À bord'}
 const memory={summary:'Un accord.',cast:[{name:'Alma',appearance:'Bleu',state:'Prudente'}],threads:['Retrouver Lucie']}
 const body=req=>JSON.parse(req.messages[1].content)
+const latest=req=>JSON.parse(req.messages.at(-1).content)
 
 test('each rhythm changes the actual request and preserves player agency',()=>{
   const run=start()
@@ -185,14 +186,14 @@ test('author accepts a deliberately solitary opening without invented supporting
 
 test('Continue follows through, direct input takes priority, and changes stay bounded',()=>{
   const run=start()
-  const request=()=>body(engine.narratorRequest(run,'','test'))
+  const request=()=>latest(engine.narratorRequest(run,'','test'))
   assert.equal(request().instruction,'Continue')
   for (const change of ['Un départ','Un retard','Une panne','Une réparation']) {
     engine.applyTurn(run,'',engine.readTurn(JSON.stringify({...beat,endScene:false,change})))
     assert.equal(request().instruction,'Follow through on the ongoing action')
   }
   assert.deepEqual(request().recentProgress,{continues:4,changes:['Un retard','Une panne','Une réparation']})
-  const reply=body(engine.narratorRequest(run,'Non merci.','test'))
+  const reply=latest(engine.narratorRequest(run,'Non merci.','test'))
   assert.equal(reply.instruction,'Respond directly to the player')
   assert.equal(reply.action,'Non merci.')
   engine.applyTurn(run,reply.action,engine.readTurn(JSON.stringify({...beat,endScene:false,change:'x'.repeat(241)})))
@@ -212,7 +213,9 @@ test('technical cuts carry the immediate action, real scene breaks start from th
   const request=()=>body(engine.narratorRequest(run,'','test'))
   assert.equal(request().instruction,'Resume the interrupted moment')
   assert.deepEqual(request().recentProgress.changes,['Porte ouverte.'])
-  assert.deepEqual(request().scene,[])
+  assert.equal(request().scene,undefined)
+  assert.equal(request().resumeAfter.at(-1).text,'a'.repeat(450))
+  assert.equal(engine.narratorRequest(run,'','test').messages.length,2)
   engine.applyTurn(run,'',beat)
   engine.finishScene(run,JSON.stringify(memory))
   assert.equal(request().instruction,'Open the next scene from the consequences')

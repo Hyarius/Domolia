@@ -1,4 +1,4 @@
-import { rhythms, profileFields } from './story.js'
+import { rhythms, profileFields, inputModes } from './story.js'
 
 export const e = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -80,7 +80,7 @@ export function bubbles(current) {
     const tone = [...l.speaker].reduce((n,c) => n + c.codePointAt(0),0) % 5
     return `<div class="line ${mine?'mine':narrator?'voice':'cast tone'+tone}">
       <button class="bubble" data-line="${l.id}" aria-haspopup="dialog">
-      <span class="by">${narrator?icon('feather'):''}${e(l.speaker)}</span><span class="speech">${e(l.text)}</span></button>
+      <span class="by">${narrator?icon('feather'):''}${e(l.speaker)}${mine&&l.mode&&l.mode!=='auto'?' · '+inputModes[l.mode]:''}</span><span class="speech">${e(l.text)}</span></button>
       ${current.pictures.filter(p => p.anchor === l.id).map(p =>
         `<button class="picture" data-act="zoom:${p.file}"><img src="pictures/${p.file}" alt="Illustration de la scène"></button>`).join('')}
       </div>`
@@ -95,7 +95,7 @@ export function profileEditor(person={}) {
     ${button('dropPerson','Retirer le personnage','trash','text danger')}</div></details>`
 }
 
-export function ideaForm(data,saved) {
+export function ideaForm(data,saved,error) {
   return `<form class="stack pad" id="author">
     ${field('idea','Ton idée en quelques mots',data.idea,3600,6,'Ex. Je me réveille sur un bateau sans équipage. Ma sœur disparue me parle à la radio. Ambiance polar des années 80.',true)}
     ${slider(data.pace)}
@@ -103,6 +103,13 @@ export function ideaForm(data,saved) {
     <small>Je confirme avoir 18 ans ou plus. Uniquement entre adultes fictifs consentants.</small></span></label>
     <p class="hint">Un appel à OpenUncensored prépare le contexte et les personnages. Ton idée restera dans le livre et guidera chaque scène. Tu pourras la modifier avant de jouer.</p>
     ${saved?`<button class="primary" type="submit">${icon('sparkle')}Générer le livre</button>`:button('authorKey','Saisir ma clé API','key')}
-    <div id="authorError" role="alert"></div>
+    <div id="authorError" role="alert">${error?`<section class="panel stack">
+      <h3>Le livre n’a pas été enregistré</h3><p>${e(error)}</p>
+      <p class="hint">Ton idée est conservée. Tu peux reprendre les éléments lisibles et les corriger sans nouvel appel.</p>
+      ${button('recoverBook','Ouvrir le brouillon','edit','secondary')}
+      ${button('writeSimple','Réessayer sans flux · payant','retry','text')}
+      </section>`:''}</div>
+    <div><p class="hint">Ton idée reste sur cet appareil jusqu’à l’enregistrement du livre ou son effacement.</p>
+      ${button('clearIdea','Effacer le brouillon','trash','text')}</div>
   </form>`
 }

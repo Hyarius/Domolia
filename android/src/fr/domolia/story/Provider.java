@@ -60,13 +60,22 @@ final class Provider {
             if (command.equals("credits")) {
                 return new JSONObject().put("balance", result.getJSONObject("data").getDouble("remaining_usd"));
             }
-            JSONObject choice = result.getJSONArray("choices").getJSONObject(0);
-            if ("length".equals(choice.optString("finish_reason"))) throw new Failure("length");
-            return new JSONObject().put("text", choice.getJSONObject("message").getString("content"));
+            return completion(result);
         } finally {
             active = null;
             connection.disconnect();
         }
+    }
+
+    static JSONObject completion(JSONObject result) throws Exception {
+        JSONObject choice = result.getJSONArray("choices").getJSONObject(0);
+        String finish = choice.optString("finish_reason");
+        if ("length".equals(finish)) throw new Failure("length");
+        if ("content_filter".equals(finish)) throw new Failure("filtered");
+        JSONObject message = choice.getJSONObject("message");
+        String text = Exchange.visibleText(message);
+        if (text.trim().isEmpty()) throw new Failure(message.isNull("refusal") ? "empty" : "filtered");
+        return new JSONObject().put("text", text);
     }
 
     // Expose only usable IDs, never the full provider payload, to the WebView.
