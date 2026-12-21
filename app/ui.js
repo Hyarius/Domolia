@@ -1,3 +1,4 @@
+import { defaultArt, styles, validArt } from './art.js'
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { blank, restore, save, validate, validModel, filePattern } from './library.js'
@@ -37,6 +38,8 @@ const describe = err => errors[err.message] || 'La demande a échoué. Vérifie 
 let db, page='home', previous='home', item, run, index=0, draft='', saved=false
 let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false
 let busy=false, idea={idea:'',adult:false,pace:2}
+const catalog = {}
+const lookups = new Map()
 const find = id => db.templates.find(s=>s.id===id)
 function notify(text) {
   const toast = $('#toast')
@@ -77,7 +80,7 @@ function render(position='keep') {
       <footer><button class="primary" type="submit" form="edit">${icon('check')}${active?'Appliquer à cette histoire':'Enregistrer le livre'}</button></footer>`
   }
   if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved)
-  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat)
+  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat,catalog)
   resizeDraft()
   const scroll=$('.scroll')
   if (scroll) scroll.scrollTop=position==='bottom'?scroll.scrollHeight:position==='top'?0:top
@@ -94,7 +97,7 @@ function back() {
   return true
 }
 window.domoliaBack=back
-window.addEventListener('cancel-ai',()=>operation?.abort())
+window.addEventListener('cancel-ai',event=>(lookups.get(event.detail) ?? operation)?.abort())
 function openRun(r) {
   run=r; index=r.scenes.length-1
   if (index && !r.scenes[index].lines.length) index--
@@ -130,6 +133,41 @@ async function request(kind, op, body, accept=value=>value) {
     throw problem
   }
 }
+function updatePicker(key, value) {
+  const select=$('#'+key)
+  select.innerHTML=views.modelOptions(key,value,catalog[key])
+  $('#'+key+'Id').closest('div').hidden=!!value
+}
+async function refreshCatalog() {
+  const button=$('[data-act="catalog"]'), status=$('#catalog')
+  if (!button || button.disabled) return
+  button.disabled=true
+  status.textContent='Chargement des modèles…'
+  const results=await Promise.all(['text','image'].map(async key=>{
+    const route=key+'Models'
+    const controller=new AbortController()
+    const trace=beginTrace(route,route,{})
+    lookups.set(trace.entry.id,controller)
+    try {
+      const result=await api(route,{},controller.signal,trace.progress)
+      trace.received(result)
+      const ids=[...new Set(result.ids.filter(validModel))].sort()
+      if (!ids.length) throw new Error('format')
+      if (button.isConnected) {
+        catalog[key]=ids
+        updatePicker(key,$('#'+key).value)
+      }
+      trace.end()
+      return true
+    } catch (problem) {
+      trace.end(problem.message || 'unknown')
+      return false
+    } finally { lookups.delete(trace.entry.id) }
+  }))
+  button.disabled=false
+  status.textContent=results.every(Boolean)?'Catalogues à jour.':
+    'Actualisation impossible pour '+(!results[0]&&!results[1]?'les deux listes':!results[0]?'le texte':'les images')+'. Choix précédents conservés.'
+}
 async function recap() {
   activity('Le narrateur résume la scène…')
   await request('recap','chat',engine.recapRequest(run,db.models.text),
@@ -159,14 +197,14 @@ async function illustrate() {
   const current=run.scenes[index]
   const anchor=selected
   activity('Composition de la scène…')
-  const payload=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text),
-    result=>engine.pictureRequest(result.text,db.models.image,run.spec.adult))
+  const {payload,reference}=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
+    result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art))
   activity('Illustration en cours…')
   const {file}=await request('image','image',payload,result=>{
     if (!filePattern.test(result.file)) throw new Error('picture')
     return result
   })
-  try { await transaction(()=>current.pictures.push({anchor,file})) }
+  try { await transaction(()=>current.pictures.push({anchor,file,...reference})) }
   catch (err) { await api('unlink',{file}); throw err }
   return file
 }
@@ -180,6 +218,7 @@ function selectLine(id) {
   show(`<div class="stack"><h2>${e(person?line.speaker:scene.title)}</h2>
     <p class="quote">${e(line.text.slice(0,175))}${line.text.length>175?'…':''}</p>
     ${person?button('profile','Fiche du personnage','edit','secondary'):''}
+    ${button('connect','Style visuel · '+styles[(db.art ?? defaultArt).preset][0],'settings','text')}
     <p>La composition utilise toute cette scène, en privilégiant ce moment. Un appel de texte et une image seront facturés par OpenUncensored.</p>
     ${saved?button('illustrate','Générer une image','image'):button('connect','Connecter OpenUncensored','key')}</div>`)
 }
@@ -203,6 +242,7 @@ async function action(command) {
   if (op==='close') { close(); return }
   if (busy) return
   if (op==='back') return back()
+  if (op==='catalog') return refreshCatalog()
   if (op==='home'||op==='library') {fromChat=false; return go(op)}
   if (op==='settings'||op==='connect') {fromChat=op==='connect'; return go('settings')}
   if (op==='generate'||op==='variant') {
@@ -323,10 +363,25 @@ async function action(command) {
     } else if (op==='check') await checkKey()
     else if (op==='clearOK') {saved=(await api('clear')).saved; status={}; render()}
     else if (op==='saveModels'||op==='defaults') {
-      const pair=op==='defaults'?{...engine.models}:{text:$('#text').value.trim(),image:$('#image').value.trim()}
+      const chosen=key=>$('#'+key).value || $('#'+key+'Id').value.trim()
+      const pair=op==='defaults'?{...engine.models}:{text:chosen('text'),image:chosen('image')}
       if (!validModel(pair.text)||!validModel(pair.image)) return notify('Identifiant de modèle invalide.')
       await transaction(()=>{db.models=pair})
-      render(); notify('Modèles enregistrés.')
+      for (const key of ['text','image']) {
+        updatePicker(key,pair[key])
+        $('#'+key+'Id').value=''
+      }
+      notify('Modèles enregistrés.')
+    } else if (op==='saveArt'||op==='resetArt') {
+      const art=op==='resetArt'?{...defaultArt}:{preset:$('#preset').value,details:$('#details').value.trim()}
+      if (!validArt(art)) {
+        $('#details').focus()
+        return notify('Décris ton style libre avant de l’enregistrer.')
+      }
+      await transaction(()=>{db.art=art})
+      $('#preset').value=art.preset
+      $('#details').value=art.details
+      notify('Style enregistré pour les prochaines illustrations.')
     } else if (op==='pace'||op==='pin') {
       await transaction(()=>{
         if (op==='pace') run.pace=Number($('#pace').value)
@@ -367,9 +422,18 @@ async function action(command) {
   }
 }
 
+document.addEventListener('toggle',({target})=>{
+  if (target.open && target.querySelector('#models') && saved && (!catalog.text || !catalog.image)) refreshCatalog()
+},true)
+document.addEventListener('change',({target})=>{
+  if (!target.matches('[data-model]')) return
+  const custom=$('#'+target.id+'Id')
+  custom.closest('div').hidden=!!target.value
+  if (!target.value) custom.focus()
+})
 document.addEventListener('submit', event=>{
   event.preventDefault()
-  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels'}[event.target.id]
+  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
   if (op) action(op)
 })
 document.addEventListener('input', ({target})=>{

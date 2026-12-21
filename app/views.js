@@ -1,5 +1,6 @@
+import { defaultArt, styles } from './art.js'
 import { e, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
-import { rhythms } from './story.js'
+import { rhythms, models } from './story.js'
 
 function row(spec, action, detail, extra='') {
   return `<article class="entry"><button class="select" data-act="${action}">
@@ -61,7 +62,24 @@ export function info(t) {
     ${button('exportBook','Exporter le livre en JSON','download','text')}
     ${t.brief?'<p class="hint">Le fichier contient aussi ton idée de départ.</p>':''}</article></div>`
 }
-export function settings(db, saved, status, back) {
+const fallback = {
+  text:['deepseek-v4.1-flash-1214-uncensored','kimi-k3.1-pro-uncensored','glm-5.3-flash-uncensored',
+    'qwen4-35b-a3b-uncensored','muse-glimmer-1.5-30b-uncensored','inkling-2-small-uncensored'],
+  image:['z-image-turbo','qwen-image','qwen-image-3-uncensored','hidream-o1-dev','juggernaut-xl','wai-illustrious','noobai-xl']
+}
+export function modelOptions(key, value, ids=fallback[key]) {
+  const values = new Set([models[key], ...ids, value])
+  return [...values].filter(Boolean).map(id=>
+    `<option value="${e(id)}" ${id===value?'selected':''}>${e(id)}</option>`).join('') +
+    `<option value="" ${value?'':'selected'}>Autre identifiant…</option>`
+}
+function picker(key, label, value, ids) {
+  return `<div><label class="field"><span>${label}</span>
+    <select id="${key}" data-model>${modelOptions(key,value,ids)}</select></label>
+    <div hidden>${field(key+'Id','Identifiant personnalisé','',120,0,models[key])}</div></div>`
+}
+export function settings(db, saved, status, back, catalog={}) {
+  const art=db.art ?? defaultArt
   return `${back?heading('Réglages'):'<header class="brand"><h1>Réglages</h1></header>'}
   <div class="scroll"><div class="pad stack settings">
     <section class="panel stack">
@@ -73,10 +91,22 @@ export function settings(db, saved, status, back) {
     </section>
     ${button('logs','Journal IA','list','secondary')}
     <details class="panel"><summary>Modèles d’IA</summary><form id="models" class="stack">
-      ${field('text','Narration et résumés',db.models.text,120,0,'deepseek',true)}
-      ${field('image','Illustrations',db.models.image,120,0,'chroma',true)}
+      ${picker('text','Narration et résumés',db.models.text,catalog.text)}
+      ${picker('image','Illustrations',db.models.image,catalog.image)}
+      <div><p class="hint" id="catalog" role="status">${catalog.text && catalog.image?'Catalogues chargés.':'Sélection locale. '+(saved?'':'Connecte ta clé pour actualiser les listes.')}</p>
+      ${saved?button('catalog','Actualiser les listes','retry','text'):''}</div>
       <button type="submit" class="secondary">Enregistrer les modèles</button>
       ${button('defaults','Rétablir les modèles par défaut','','text')}</form></details>
+    <section class="panel stack"><h3>Style visuel</h3>
+      <form class="stack" id="art">
+        <label class="field"><span>Style des illustrations</span><select id="preset">
+        ${Object.entries(styles).map(([id,[label]])=>`<option value="${id}" ${art.preset===id?'selected':''}>${label}</option>`).join('')}
+        </select></label>
+        ${field('details','Précisions visuelles',art.details,320,3,'Ex. Contours fins, tons bleu nuit, reflets cuivrés, ombres douces…')}
+        <p class="hint">Les précisions complètent le style choisi. Sélectionne « Style libre » pour décrire entièrement le tien. Ce réglage s’applique aux prochaines images de toutes tes histoires.</p>
+        <button type="submit" class="secondary">Enregistrer le style</button>
+        ${button('resetArt','Rétablir le style par défaut','','text')}
+      </form></section>
     <section class="stack"><h2>Sur cet appareil</h2>
       <p class="hint">Histoires, scénarios et images restent ici. L’archive contient tes récits en clair, sans ta clé API. Garde-la en lieu sûr avant de désinstaller une version de test.</p>
       ${button('export','Exporter ma bibliothèque','download','secondary')}

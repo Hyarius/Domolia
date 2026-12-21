@@ -182,3 +182,88 @@ test('author accepts a deliberately solitary opening without invented supporting
   assert.deepEqual(book.people,[])
   assert.equal(engine.last(engine.begin(book)).lines.length,0)
 })
+
+test('Continue follows through, direct input takes priority, and changes stay bounded',()=>{
+  const run=start()
+  const request=()=>body(engine.narratorRequest(run,'','test'))
+  assert.equal(request().instruction,'Continue')
+  for (const change of ['Un départ','Un retard','Une panne','Une réparation']) {
+    engine.applyTurn(run,'',engine.readTurn(JSON.stringify({...beat,endScene:false,change})))
+    assert.equal(request().instruction,'Follow through on the ongoing action')
+  }
+  assert.deepEqual(request().recentProgress,{continues:4,changes:['Un retard','Une panne','Une réparation']})
+  const reply=body(engine.narratorRequest(run,'Non merci.','test'))
+  assert.equal(reply.instruction,'Respond directly to the player')
+  assert.equal(reply.action,'Non merci.')
+  engine.applyTurn(run,reply.action,engine.readTurn(JSON.stringify({...beat,endScene:false,change:'x'.repeat(241)})))
+  assert.equal(request().instruction,'Continue')
+  assert.equal(request().recentProgress.continues,0)
+  assert.equal(request().recentProgress.changes.length,3)
+  assert.doesNotThrow(()=>validate({...initial(),runs:[run]}))
+  engine.last(run).progress.changes.push('overflow')
+  assert.throws(()=>validate({...initial(),runs:[run]}))
+})
+
+test('technical cuts carry the immediate action, real scene breaks start from the recap',()=>{
+  const run=start()
+  const lines=Array(5).fill({speaker:'Narrateur',text:'a'.repeat(2800)})
+  engine.applyTurn(run,'',{...beat,lines,endScene:false,change:'Porte ouverte.'})
+  engine.finishScene(run,JSON.stringify(memory))
+  const request=()=>body(engine.narratorRequest(run,'','test'))
+  assert.equal(request().instruction,'Resume the interrupted moment')
+  assert.deepEqual(request().recentProgress.changes,['Porte ouverte.'])
+  assert.deepEqual(request().scene,[])
+  engine.applyTurn(run,'',beat)
+  engine.finishScene(run,JSON.stringify(memory))
+  assert.equal(request().instruction,'Open the next scene from the consequences')
+  assert.equal(request().recentProgress,undefined)
+})
+
+import { styles, visualStyle } from '../app/art.js'
+test('the chosen style reaches both image stages without altering the book or forcing the default',()=>{
+  const run=start(), selected=engine.last(run), anchor=selected.lines[1].id
+  for (const preset of Object.keys(styles)) {
+    const art={preset,details:'Ombres indigo'}
+    const director=body(engine.directorRequest(run,selected,anchor,'writer',art))
+    assert.equal(director.focus.text,'Bonjour.')
+    assert.equal(director.visualStyle,visualStyle(art))
+    const image=engine.pictureRequest('{"shot":"Low angle.","prompt":"A passenger."}','painter',false,art)
+    assert.equal(image.model,'painter')
+    assert.ok(image.prompt.startsWith(director.visualStyle))
+    assert.match(image.prompt,/Ombres indigo.*Low angle.*A passenger/)
+    if (preset!=='ink') assert.doesNotMatch(image.prompt,/Graphic novel/)
+  }
+  const db={...initial(),runs:[run],art:{preset:'custom',details:'B'.repeat(320)}}
+  const image=engine.pictureRequest(JSON.stringify({shot:'a'.repeat(200),prompt:'C'.repeat(1250)}),'test',true,db.art)
+  assert.ok(image.prompt.length<=1500)
+  assert.ok(image.prompt.startsWith(db.art.details))
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(db))).art,db.art)
+  assert.ok(!JSON.stringify(bookFile(run.spec)).includes(db.art.details))
+  for (const art of [null,{preset:'custom',details:' '},{preset:'bad',details:''},{preset:'ink',details:'x'.repeat(321)}])
+    assert.throws(()=>validate({...db,art}))
+  delete db.art
+  assert.doesNotThrow(()=>validate(db))
+  assert.match(visualStyle(db.art),/Graphic novel/)
+})
+
+test('visual continuity uses earlier references only, scoped to this playthrough',()=>{
+  const run=start(), first=engine.last(run)
+  const plan=engine.illustrationPlan(JSON.stringify({shot:'Close up',prompt:'An old ticket.',
+    identities:[{name:'Alma',look:'Grey curls',hidden:'ignored'}]}),'test',false)
+  const picture={anchor:first.lines[1].id,file:engine.newId()+'.png',...plan.reference}
+  first.pictures.push(picture)
+  const query=(scene,i)=>body(engine.directorRequest(run,scene,scene.lines[i].id,'test'))
+  assert.deepEqual(query(first,0).identities,[])
+  assert.deepEqual(query(first,1).recentFraming,['Close up'])
+  engine.applyTurn(run,'',beat)
+  engine.finishScene(run,JSON.stringify(memory))
+  engine.applyTurn(run,'',{...beat,endScene:false})
+  const next=engine.last(run)
+  assert.deepEqual(query(next,0).identities,[{name:'Alma',look:'Grey curls'}])
+  assert.deepEqual(query(next,0).recentFraming,[])
+  next.pictures.push({...picture,anchor:next.lines[0].id,identities:[{name:'Alma',look:'Future haircut'}]})
+  assert.ok(!JSON.stringify(query(first,1)).includes('Future haircut'))
+  assert.doesNotThrow(()=>validate({...initial(),runs:[run]}))
+  picture.identities[0].look='x'.repeat(161)
+  assert.throws(()=>validate({...initial(),runs:[run]}))
+})

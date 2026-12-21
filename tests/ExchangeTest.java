@@ -96,6 +96,16 @@ public final class ExchangeTest {
         check(!log.toString().contains("private-image"));
         run(new Wire(200,false,"{\"data\":{\"remaining_usd\":42.28,\"top_up_url\":\"private-link\"}}"),"credits");
         check(!log.toString().contains("private-link"));
+        Wire models = new Wire(200, false, "{\"data\":[{\"id\":\"writer\",\"modality\":\"text\"},"
+                + "{\"id\":\"offline\",\"available\":false},{\"id\":\"video\",\"modality\":\"video\"}]}");
+        JSONObject texts = Provider.catalog(run(models, "textModels"), false);
+        check("GET".equals(models.getRequestMethod()) && models.request.size() == 0);
+        check("[\"writer\"]".equals(texts.getJSONArray("ids").toString()));
+        Wire images = new Wire(200, false, "{\"models\":[{\"id\":\"paint\",\"operations\":[\"edit\",\"generate\"]},"
+                + "{\"id\":\"edit-only\",\"operations\":[\"edit\"]},{\"id\":\"bad name\"}]}");
+        JSONObject pictures = Provider.catalog(run(images, "imageModels"), true);
+        check("GET".equals(images.getRequestMethod()) && images.request.size() == 0);
+        check("[\"paint\"]".equals(pictures.getJSONArray("ids").toString()));
         System.out.println("ANDROID_EXCHANGE_TESTS_PASSED");
     }
 }

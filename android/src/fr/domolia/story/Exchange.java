@@ -85,10 +85,11 @@ final class Exchange {
 
     JSONObject execute(HttpsURLConnection connection, JSONObject body, String command) throws Exception {
         boolean image = command.equals("image");
-        boolean check = command.equals("credits");
+        boolean catalog = command.equals("textModels") || command.equals("imageModels");
+        boolean check = command.equals("credits") || catalog;
         boolean stream = command.equals("chat") && body.optBoolean("stream", false);
-        connection.setConnectTimeout(20000);
-        connection.setReadTimeout(image ? 260000 : 125000);
+        connection.setConnectTimeout(catalog ? 8000 : 20000);
+        connection.setReadTimeout(catalog ? 12000 : image ? 260000 : 125000);
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setRequestProperty("Authorization", "Bearer " + key);

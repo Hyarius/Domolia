@@ -140,7 +140,7 @@ panel.addEventListener('click',async ev=>{
   const [op,id]=btn.dataset.log.split(':')
   if (op==='close') return panel.close()
   if (op==='back') return backFromLogs()
-  if (op==='cancel') return window.dispatchEvent(new Event('cancel-ai'))
+  if (op==='cancel') return window.dispatchEvent(new CustomEvent('cancel-ai',{detail:selected}))
   if (op==='filter') filter=id
   if (op==='show') {scroll=panel.querySelector('.logbody').scrollTop;selected=id;mode='detail'}
   if (op==='clear'||op==='export') mode=op

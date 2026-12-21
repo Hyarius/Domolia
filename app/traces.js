@@ -1,5 +1,6 @@
 // Only compact, allowlisted diagnostics survive a WebView restart. Bodies are session-only.
 export const kinds = {
+  textModels:'Modèles de texte', imageModels:'Modèles d’illustration',
   credits:'Vérification de la clé', book:'Génération du livre', turn:'Narration',
   recap:'Résumé de scène', director:'Préparation de l’image', image:'Illustration'
 }
@@ -8,7 +9,7 @@ export const phases = {
   waiting:'En attente du serveur', headers:'En-têtes reçus', receiving:'Réception', decode:'Lecture de la réponse',
   validate:'Validation du résultat', success:'Terminé', error:'Échec', cancel:'Annulé', interrupted:'Interrompu'
 }
-const routes = {credits:'/credits', chat:'/chat/completions',image:'/images/generations'}
+const routes = {textModels:'/models?available=true',imageModels:'/images/models',credits:'/credits', chat:'/chat/completions',image:'/images/generations'}
 const STORE='domolia.trace.v1'
 const LIMIT=50
 const MAX_TEXT=65536
@@ -64,7 +65,7 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
   function begin(kind, op, body) {
     if (!Object.hasOwn(kinds,kind) || !Object.hasOwn(routes,op)) throw new Error('trace')
     const entry={id:crypto.randomUUID(), kind, start:now(), state:'active', stage:'queue',
-      method:op==='credits'?'GET':'POST', path:'/v1'+routes[op], model:compact(body.model||''),
+      method:op==='chat'||op==='image'?'POST':'GET', path:'/v1'+routes[op], model:compact(body.model||''),
       stream:body.stream===true, elapsed:0, events:[{stage:'queue',ms:0}], headers:{},
       request:op==='credits'?'Aucun corps de requête':bodyText(body)}
     records.unshift(entry)
@@ -111,7 +112,8 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
     }
     function received(value) {
       if (entry.state!=='active') return
-      if (op==='image') entry.response='Image reçue · données binaires omises'
+      if (op==='textModels'||op==='imageModels') entry.response=bodyText(value.ids)
+      else if (op==='image') entry.response='Image reçue · données binaires omises'
       else if (op==='credits') entry.response=bodyText({remaining_usd:value.balance})
       else if (typeof value.text==='string') {
         // The native decoder has access to the actual secret for exact-match masking.

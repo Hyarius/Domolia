@@ -9,6 +9,7 @@ import java.net.URL;
 import java.util.UUID;
 import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** One instance per request. No caller-supplied host, redirects, system logs or automatic retries. */
@@ -38,6 +39,8 @@ final class Provider {
         final String path;
         boolean image = command.equals("image");
         switch (command) {
+            case "textModels": path = "/models?available=true"; break;
+            case "imageModels": path = "/images/models"; break;
             case "credits": path = "/credits"; break;
             case "chat": path = "/chat/completions"; break;
             case "image": path = "/images/generations"; break;
@@ -51,6 +54,8 @@ final class Provider {
             Exchange exchange = new Exchange(key, observer, () -> cancelled);
             JSONObject result = exchange.execute(connection, body, command);
             if (cancelled) throw new Failure("cancel");
+            if (command.equals("textModels") || command.equals("imageModels"))
+                return catalog(result, command.equals("imageModels"));
             if (image) return savePicture(result.getJSONArray("data").getJSONObject(0).getString("b64_json"));
             if (command.equals("credits")) {
                 return new JSONObject().put("balance", result.getJSONObject("data").getDouble("remaining_usd"));
@@ -62,6 +67,30 @@ final class Provider {
             active = null;
             connection.disconnect();
         }
+    }
+
+    // Expose only usable IDs, never the full provider payload, to the WebView.
+    static JSONObject catalog(JSONObject result, boolean images) throws Exception {
+        JSONArray rows = result.optJSONArray("data");
+        if (rows == null) rows = result.getJSONArray("models");
+        JSONArray ids = new JSONArray();
+        for (int i = 0; i < rows.length() && ids.length() < 500; i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null || !row.optBoolean("available", true)) continue;
+            String modality = row.optString("modality", images ? "image" : "text");
+            if (!modality.equals(images ? "image" : "text")) continue;
+            JSONArray operations = row.optJSONArray("operations");
+            if (images && operations != null) {
+                boolean generates = false;
+                for (int j = 0; j < operations.length(); j++)
+                    if ("generate".equals(operations.optString(j))) generates = true;
+                if (!generates) continue;
+            }
+            String id = row.optString("id", "");
+            if (id.matches("[a-zA-Z0-9._:/-]{1,120}")) ids.put(id);
+        }
+        if (ids.length() == 0) throw new Failure("format");
+        return new JSONObject().put("ids", ids);
     }
 
     private JSONObject savePicture(String encoded) throws Exception {
