@@ -72,7 +72,11 @@ function notify(text) {
   toast.hidden = false
   toastTimer = setTimeout(()=> {toast.hidden = true},4500)
 }
-function close() { preview=null; if (sheet.open) sheet.close() }
+function close() {
+  preview=null
+  if (sheet.open) sheet.close()
+  sheet.replaceChildren()
+}
 function show(html,modal='') {
   sheet.className = modal
   sheet.innerHTML = control('close','close','Fermer','sheetClose plain') + html
