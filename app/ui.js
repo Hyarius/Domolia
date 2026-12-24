@@ -1,8 +1,9 @@
+import { defaultArt, styles, validArt } from './art.js'
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { blank, restore, save, validate, validModel, filePattern } from './library.js'
 import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
-import { normalizePeople, bookFile, readBook, authorRequest, generatedBook } from './books.js'
+import { normalizePeople, bookFile, readBook, authorRequest, generatedBook, recoverBook } from './books.js'
 import * as views from './views.js'
 
 const $ = selector => document.querySelector(selector)
@@ -11,6 +12,8 @@ const api = window.nativeCall
 const errors = {
   people:'Donne un nom unique à chaque personnage. Un livre peut en contenir 12.',
   book:'Livre incomplet ou au mauvais format. Vérifie le fichier ou relance la génération.',
+  empty:'Le modèle n’a renvoyé aucun texte. Essaie un autre modèle dans les réglages.',
+  filtered:'Le fournisseur a refusé la génération. Aucun contenu n’a été ajouté.',
   profiles:'Limite de 24 fiches personnalisées par histoire atteinte.',
   key:'Saisis ta clé OpenUncensored dans les réglages.',
   vault:'Clé inaccessible. Efface-la puis saisis-la à nouveau.',
@@ -36,7 +39,31 @@ const errors = {
 const describe = err => errors[err.message] || 'La demande a échoué. Vérifie tes réglages puis réessaie.'
 let db, page='home', previous='home', item, run, index=0, draft='', saved=false
 let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false
-let busy=false, idea={idea:'',adult:false,pace:2}
+const emptyIdea=()=>({idea:'',adult:false,pace:2})
+const ideaKey='domolia.author.draft'
+let busy=false, idea=emptyIdea(), failedBook=null, recovering=false
+function restoreIdea() {
+  try {
+    const saved=JSON.parse(localStorage.getItem(ideaKey))
+    if (typeof saved?.idea==='string' && saved.idea.length<=3600 && typeof saved.adult==='boolean' &&
+        [0,1,2,3,4].includes(saved.pace)) idea={idea:saved.idea,adult:saved.adult,pace:saved.pace}
+  } catch { /* Continue with an in-memory draft. */ }
+}
+function rememberIdea() {
+  idea={idea:$('#idea').value,adult:$('#adult').checked,pace:Number($('#pace').value)}
+  try {
+    if (idea.idea.trim()) localStorage.setItem(ideaKey,JSON.stringify(idea))
+    else localStorage.removeItem(ideaKey)
+  } catch { /* The form remains available even when storage is full. */ }
+}
+function clearIdea() {
+  idea=emptyIdea()
+  failedBook=null
+  try { localStorage.removeItem(ideaKey) } catch { /* Storage is unavailable. */ }
+}
+let inputMode='auto', preview=null
+const catalog = {}
+const lookups = new Map()
 const find = id => db.templates.find(s=>s.id===id)
 function notify(text) {
   const toast = $('#toast')
@@ -45,7 +72,11 @@ function notify(text) {
   toast.hidden = false
   toastTimer = setTimeout(()=> {toast.hidden = true},4500)
 }
-function close() { if (sheet.open) sheet.close() }
+function close() {
+  preview=null
+  if (sheet.open) sheet.close()
+  sheet.replaceChildren()
+}
 function show(html,modal='') {
   sheet.className = modal
   sheet.innerHTML = control('close','close','Fermer','sheetClose plain') + html
@@ -69,15 +100,15 @@ function render(position='keep') {
   if (page==='library') app.innerHTML=views.library(db)
   if (page==='info') app.innerHTML=views.info(item)
   if (page==='generate') app.innerHTML=heading('Générer un livre','back',control('logs','list','Journal IA','plain'))+
-    `<div class="scroll">${ideaForm(idea,saved)}</div>`
+    `<div class="scroll">${ideaForm(idea,saved,failedBook?.message)}</div>`
   if (page==='edit'||page==='reframe') {
     const active=page==='reframe'
     app.innerHTML=heading(active?'Recadrer l’histoire':editing?'Modifier le livre':'Nouveau livre')+
       `<div class="scroll">${editForm(active?{...run.spec,pace:run.pace}:item,active)}</div>
       <footer><button class="primary" type="submit" form="edit">${icon('check')}${active?'Appliquer à cette histoire':'Enregistrer le livre'}</button></footer>`
   }
-  if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved)
-  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat)
+  if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved,inputMode)
+  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat,catalog)
   resizeDraft()
   const scroll=$('.scroll')
   if (scroll) scroll.scrollTop=position==='bottom'?scroll.scrollHeight:position==='top'?0:top
@@ -89,13 +120,15 @@ function back() {
   if (busy) { notify('Une opération est en cours.'); return true }
   if (page==='home') return false
   if (page==='reframe'||(page==='settings' && fromChat)) go('chat','bottom')
+  else if (page==='edit' && recovering) { recovering=false; go('generate') }
   else if (['edit','info','generate'].includes(page)) go(previous)
   else go('home')
   return true
 }
 window.domoliaBack=back
-window.addEventListener('cancel-ai',()=>operation?.abort())
+window.addEventListener('cancel-ai',event=>(lookups.get(event.detail) ?? operation)?.abort())
 function openRun(r) {
+  inputMode='auto'
   run=r; index=r.scenes.length-1
   if (index && !r.scenes[index].lines.length) index--
   draft=''
@@ -130,6 +163,41 @@ async function request(kind, op, body, accept=value=>value) {
     throw problem
   }
 }
+function updatePicker(key, value) {
+  const select=$('#'+key)
+  select.innerHTML=views.modelOptions(key,value,catalog[key])
+  $('#'+key+'Id').closest('div').hidden=!!value
+}
+async function refreshCatalog() {
+  const button=$('[data-act="catalog"]'), status=$('#catalog')
+  if (!button || button.disabled) return
+  button.disabled=true
+  status.textContent='Chargement des modèles…'
+  const results=await Promise.all(['text','image'].map(async key=>{
+    const route=key+'Models'
+    const controller=new AbortController()
+    const trace=beginTrace(route,route,{})
+    lookups.set(trace.entry.id,controller)
+    try {
+      const result=await api(route,{},controller.signal,trace.progress)
+      trace.received(result)
+      const ids=[...new Set(result.ids.filter(validModel))].sort()
+      if (!ids.length) throw new Error('format')
+      if (button.isConnected) {
+        catalog[key]=ids
+        updatePicker(key,$('#'+key).value)
+      }
+      trace.end()
+      return true
+    } catch (problem) {
+      trace.end(problem.message || 'unknown')
+      return false
+    } finally { lookups.delete(trace.entry.id) }
+  }))
+  button.disabled=false
+  status.textContent=results.every(Boolean)?'Catalogues à jour.':
+    'Actualisation impossible pour '+(!results[0]&&!results[1]?'les deux listes':!results[0]?'le texte':'les images')+'. Choix précédents conservés.'
+}
 async function recap() {
   activity('Le narrateur résume la scène…')
   await request('recap','chat',engine.recapRequest(run,db.models.text),
@@ -144,10 +212,11 @@ async function send(input) {
     $('.thread').insertAdjacentHTML('beforeend',`<div class="line mine"><div class="bubble"><span class="by">Moi</span><span class="speech">${e(input)}</span></div></div>`)
     $('#thread').scrollTop=$('#thread').scrollHeight
   }
-  const turn=await request('turn','chat',engine.narratorRequest(run,input,db.models.text),
-    result=>engine.readTurn(result.text))
-  await transaction(()=>engine.applyTurn(run,input,turn))
+  const turn=await request('turn','chat',engine.narratorRequest(run,input,db.models.text,inputMode),
+    result=>engine.readTurn(result.text,run))
+  await transaction(()=>engine.applyTurn(run,input,turn,inputMode))
   draft=''
+  inputMode='auto'
   working=''
   render('bottom')
   // Keep the start of a long reply in view, especially at the reading preset.
@@ -155,18 +224,39 @@ async function send(input) {
   first?.scrollIntoView({block:'start'})
   if (run.pending) await recap()
 }
+async function rewrite() {
+  const alt=engine.alternative(run,selected)
+  if (!alt) throw new Error('anchor')
+  const revision={discarded:alt.avoid,direction:$('#revision').value.trim() || 'Try a different, more specific reaction.'}
+  activity('Nouvelle version en cours…')
+  const body=engine.narratorRequest(alt.run,alt.input,db.models.text,alt.mode,revision)
+  const turn=await request('turn','chat',body,result=>engine.readTurn(result.text,alt.run))
+  engine.applyTurn(alt.run,alt.input,turn,alt.mode)
+  return {candidate:alt.run,lines:turn.lines}
+}
+function showAlternative(result) {
+  preview=result.candidate
+  const scene=engine.last(run)
+  const original=scene.lines.slice(scene.lastTurn.offset).filter(l=>l.role==='story')
+  show(`<div class="stack"><h2>Autre version</h2>
+    <details class="panel"><summary>Comparer avec la précédente</summary>
+      ${original.map(l=>`<p><b>${e(l.speaker)}</b><br>${e(l.text)}</p>`).join('')}</details>
+    ${result.lines.map(l=>`<p><b>${e(l.speaker)}</b><br>${e(l.text)}</p>`).join('')}
+    ${button('acceptRewrite','Utiliser cette version','check')}
+    ${button('close','Garder la précédente','','secondary')}</div>`)
+}
 async function illustrate() {
   const current=run.scenes[index]
   const anchor=selected
   activity('Composition de la scène…')
-  const payload=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text),
-    result=>engine.pictureRequest(result.text,db.models.image,run.spec.adult))
+  const {payload,reference}=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
+    result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art))
   activity('Illustration en cours…')
   const {file}=await request('image','image',payload,result=>{
     if (!filePattern.test(result.file)) throw new Error('picture')
     return result
   })
-  try { await transaction(()=>current.pictures.push({anchor,file})) }
+  try { await transaction(()=>current.pictures.push({anchor,file,...reference})) }
   catch (err) { await api('unlink',{file}); throw err }
   return file
 }
@@ -180,6 +270,9 @@ function selectLine(id) {
   show(`<div class="stack"><h2>${e(person?line.speaker:scene.title)}</h2>
     <p class="quote">${e(line.text.slice(0,175))}${line.text.length>175?'…':''}</p>
     ${person?button('profile','Fiche du personnage','edit','secondary'):''}
+    ${saved && index===run.scenes.length-1 && engine.alternative(run,id)?
+      button('revision','Autre version de la réponse','retry','secondary'):''}
+    ${button('connect','Style visuel · '+styles[(db.art ?? defaultArt).preset][0],'settings','text')}
     <p>La composition utilise toute cette scène, en privilégiant ce moment. Un appel de texte et une image seront facturés par OpenUncensored.</p>
     ${saved?button('illustrate','Générer une image','image'):button('connect','Connecter OpenUncensored','key')}</div>`)
 }
@@ -203,12 +296,35 @@ async function action(command) {
   if (op==='close') { close(); return }
   if (busy) return
   if (op==='back') return back()
+  if (op==='mode' && Object.hasOwn(engine.inputModes,id)) {
+    inputMode=id
+    for (const button of document.querySelectorAll('.modes button'))
+      button.setAttribute('aria-pressed',String(button.dataset.act===command))
+    $('#draft').placeholder=views.inputHints[id]
+    return $('#draft').focus()
+  }
+  if (op==='revision') {
+    return show(`<div class="stack"><h2>Autre version</h2>
+      <p>La dernière réponse sera réécrite en entier. Tu pourras comparer avant de la remplacer. Un appel de texte sera facturé.</p>
+      ${field('revision','Indication facultative','',500,3,'Ex. Elle me connaît bien, elle peut me contredire franchement.')}
+      ${button('rewrite','Proposer une autre réponse','retry')}</div>`)
+  }
+  if (op==='catalog') return refreshCatalog()
   if (op==='home'||op==='library') {fromChat=false; return go(op)}
   if (op==='settings'||op==='connect') {fromChat=op==='connect'; return go('settings')}
   if (op==='generate'||op==='variant') {
-    if (op==='variant') idea={idea:item.brief,adult:item.adult,pace:item.pace}
+    recovering=false
+    if (op==='variant') { failedBook=null; idea={idea:item.brief,adult:item.adult,pace:item.pace} }
     previous=page==='home'?'home':'library'
     return go('generate')
+  }
+  if (op==='clearIdea') return confirmAction('Effacer le brouillon ?','Ton idée et les éléments récupérables seront effacés de cet appareil.','clearIdeaOK','Effacer')
+  if (op==='clearIdeaOK') { clearIdea(); return render('top') }
+  if (op==='recoverBook') {
+    rememberIdea()
+    item=recoverBook(failedBook?.raw,idea)
+    editing=false; recovering=true
+    return go('edit')
   }
   if (op==='reframe') return go('reframe')
   if (op==='addPerson') {
@@ -220,6 +336,7 @@ async function action(command) {
   if (op==='info') {previous=page; item=find(id); return go('info')}
   if (op==='create'||op==='edit') {
     if (page!=='info') previous=page
+    recovering=false
     const base=op==='edit'?find(id):null
     editing=!!base
     item=base?{...base}:blank()
@@ -251,30 +368,50 @@ async function action(command) {
   if (op==='import') return confirmAction('Restaurer la bibliothèque ?','Cette opération remplacera tes histoires, scénarios et réglages de modèles. Ta clé restera en place.','importOK','Choisir une sauvegarde')
   busy=true
   operation=new AbortController()
-  let picture
+  let picture, bookReply, replacement
   error=''
   try {
-    if (op==='authorKey'||op==='write') {
-      idea={idea:$('#idea').value,adult:$('#adult').checked,pace:Number($('#pace').value)}
+    if (op==='authorKey'||op==='write'||op==='writeSimple') {
+      rememberIdea()
       if (op==='authorKey') {
         saved=(await api('key')).saved
         status={}
         return render()
       }
       if (!idea.idea.trim()) return notify('Décris ton idée en quelques mots.')
+      failedBook=null
       const form=$('#author')
+      for (const element of form.elements) element.disabled=true
       form.setAttribute('aria-busy','true')
-      form.querySelector('button[type=submit]').disabled=true
       form.insertAdjacentHTML('beforeend',`<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>Écriture · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>`)
       form.querySelector('.work').scrollIntoView()
-      const t=await request('book','chat',authorRequest(idea.idea,idea.adult,db.models.text),
-        answer=>generatedBook(answer.text,idea.adult,idea.pace,idea.idea))
+      const body=authorRequest(idea.idea,idea.adult,db.models.text)
+      if (op==='writeSimple') {
+        body.stream=false
+        delete body.response_format
+      }
+      const t=await request('book','chat',body,answer=>{
+        bookReply=answer.text
+        return generatedBook(bookReply,idea.adult,idea.pace,idea.idea)
+      })
       await transaction(()=>db.templates.unshift(t))
-      item=t; previous='library'; idea={idea:'',adult:false,pace:2}; go('info')
+      item=t; previous='library'; clearIdea(); go('info')
+    } else if (op==='rewrite') {
+      replacement=await rewrite()
+    } else if (op==='acceptRewrite' && preview) {
+      const chosen=preview
+      close()
+      await transaction(()=>{
+        db.runs[db.runs.indexOf(run)]=chosen
+        run=chosen
+      })
+      render('bottom')
+      if (run.pending) await recap()
     } else if (op==='exportBook') {
       await api('bookOut',{document:bookFile(item)})
       notify('Livre exporté en JSON.')
     } else if (op==='importBook') {
+      recovering=false
       const t=readBook((await api('bookIn')).document)
       item=t; previous='library'; editing=false; go('edit')
       notify('Vérifie le livre avant de l’enregistrer.')
@@ -307,6 +444,7 @@ async function action(command) {
         return notify('Tes corrections guideront la prochaine réponse.')
       }
       await transaction(()=>{ db.templates=[t,...db.templates.filter(s=>s.id!==t.id)] })
+      if (recovering) { clearIdea(); recovering=false }
       item=t; previous='library'; go('info')
     } else if (op==='removeOK') {
       await transaction(()=>{ db.templates=db.templates.filter(t=>t.id!==id) })
@@ -323,10 +461,25 @@ async function action(command) {
     } else if (op==='check') await checkKey()
     else if (op==='clearOK') {saved=(await api('clear')).saved; status={}; render()}
     else if (op==='saveModels'||op==='defaults') {
-      const pair=op==='defaults'?{...engine.models}:{text:$('#text').value.trim(),image:$('#image').value.trim()}
+      const chosen=key=>$('#'+key).value || $('#'+key+'Id').value.trim()
+      const pair=op==='defaults'?{...engine.models}:{text:chosen('text'),image:chosen('image')}
       if (!validModel(pair.text)||!validModel(pair.image)) return notify('Identifiant de modèle invalide.')
       await transaction(()=>{db.models=pair})
-      render(); notify('Modèles enregistrés.')
+      for (const key of ['text','image']) {
+        updatePicker(key,pair[key])
+        $('#'+key+'Id').value=''
+      }
+      notify('Modèles enregistrés.')
+    } else if (op==='saveArt'||op==='resetArt') {
+      const art=op==='resetArt'?{...defaultArt}:{preset:$('#preset').value,details:$('#details').value.trim()}
+      if (!validArt(art)) {
+        $('#details').focus()
+        return notify('Décris ton style libre avant de l’enregistrer.')
+      }
+      await transaction(()=>{db.art=art})
+      $('#preset').value=art.preset
+      $('#details').value=art.details
+      notify('Style enregistré pour les prochaines illustrations.')
     } else if (op==='pace'||op==='pin') {
       await transaction(()=>{
         if (op==='pace') run.pace=Number($('#pace').value)
@@ -352,13 +505,21 @@ async function action(command) {
     }
   } catch (problem) {
     const message=problem.message==='cancel'?'':describe(problem)
-    if (page==='chat') error=message
+    if (page==='generate' && (op==='write'||op==='writeSimple') && message) {
+      const reason=({book:'Le modèle n’a pas fourni un livre complet.',people:'Les fiches de personnages sont incomplètes ou en double.',
+        length:'La réponse a atteint la limite de génération du modèle.'})[problem.message] || message
+      failedBook={message:reason,raw:bookReply}
+    } else if (page==='chat') error=message
     else if (message) notify(message)
   } finally {
     busy=false; operation=null; working=''
-    if (page==='generate' && $('#author').hasAttribute('aria-busy')) render()
+    if (page==='generate' && $('#author').hasAttribute('aria-busy')) {
+      render()
+      if (failedBook) $('#authorError').scrollIntoView({block:'center'})
+    }
     if (page==='chat') {
       render()
+      if (replacement) showAlternative(replacement)
       if (picture) {
         const image=app.querySelector(`[data-act="zoom:${picture}"]`)
         image?.scrollIntoView({block:'center'})
@@ -367,12 +528,28 @@ async function action(command) {
   }
 }
 
+document.addEventListener('toggle',({target})=>{
+  if (target.open && target.querySelector('#models') && saved && (!catalog.text || !catalog.image)) refreshCatalog()
+},true)
+document.addEventListener('change',({target})=>{
+  if (!target.matches('[data-model]')) return
+  const custom=$('#'+target.id+'Id')
+  custom.closest('div').hidden=!!target.value
+  if (!target.value) custom.focus()
+})
 document.addEventListener('submit', event=>{
   event.preventDefault()
-  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels'}[event.target.id]
+  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
   if (op) action(op)
 })
 document.addEventListener('input', ({target})=>{
+  if (target.closest('#author') && !busy) {
+    rememberIdea()
+    if (target.id==='idea' && failedBook) {
+      failedBook=null
+      $('#authorError').replaceChildren()
+    }
+  }
   if (target.closest('.person') && target.name.endsWith('name'))
     target.closest('.person').querySelector('summary').textContent=target.value||'Nouveau personnage'
   if (target.id==='draft') {
@@ -413,6 +590,7 @@ document.addEventListener('click', event=>{
 async function init() {
   try {
     db=await restore()
+    restoreIdea()
     render()
     const access=await api('status')
     saved=access.saved
