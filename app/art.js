@@ -43,21 +43,64 @@ export function adultDrawing(adult, art=defaultArt) {
   return adult && ['ink','watercolor','anime','manga','painting'].includes(art.preset)
 }
 
-export function compose(data, model, adult, art) {
-  const style = visualStyle(art)
-  const shot = typeof data.shot === 'string' && data.shot.length <= 200 ? data.shot.trim() : ''
-  const identities = validIdentities(data.identities) ? data.identities.map(({name,look})=>({name,look})) : []
-  if (typeof data.prompt !== 'string' || !data.prompt.trim()) throw new Error('format')
+export const IMAGE_LIMIT=1500
+const clean=value=>typeof value==='string'?value.trim():''
+const key=value=>clean(value).normalize('NFC').toLocaleLowerCase('fr')
+
+// Resolve each portrait once. A condensed recap must not overwrite reader-authored traits.
+export function portraitsFor(run,scene) {
+  const seen=new Set()
+  function take(list) {
+    const result=[]
+    for (const {name,appearance} of list) {
+      if (!clean(appearance) || seen.has(key(name))) continue
+      seen.add(key(name))
+      result.push({name,appearance:clean(appearance)})
+    }
+    return result
+  }
+  return {appearanceOverrides:take(run.profiles),portraits:take(run.spec.people || []),appearance:take(scene.memory.cast)}
+}
+
+// A profile describes a possible subject, not a reason to put someone in the frame.
+// Bind only identities explicitly selected by the director. Never append story prose.
+export function directedDetails(data, portraits) {
+  const known=new Map(Object.values(portraits).flat().map(p=>[key(p.name),p]))
+  const details=[clean(data.continuity)]
+  const seen=new Set()
+  for (const person of Array.isArray(data.identities)?data.identities:[]) {
+    const id=key(person?.name)
+    if (!id || id.length>60 || seen.has(id) || seen.size>=4) continue
+    seen.add(id)
+    const source=known.get(id)
+    const look=source?.appearance || clean(person.look)
+    if (!look || (look.length>=16 && key(data.prompt).includes(key(look)))) continue
+    details.push((source?.name || clean(person.name))+' — '+look)
+  }
+  return details.filter(Boolean).join('\n')
+}
+
+function imagePrefix(adult,art) {
   const safety = !adult ? 'General audience, fully clothed.' : adultDrawing(adult,art)
     ? 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Keep the stated clothing and natural pose.'
     : 'Consenting fictional adults 18+ only. No photorealistic nudity.'
-  const prefix = [style, safety, 'One square frame, no text or watermark.', shot].filter(Boolean).join(' ')
-  // The prompt already binds each visible person's traits to their position and action.
-  // Keep the entire chosen style and the focal action even on providers limited to 1500 characters.
-  const text = [...data.prompt.trim()]
-  const capacity = 1500 - [...prefix].length - 1
-  const description = text.slice(0,capacity).join('').trimEnd()
-  const prompt = prefix+' '+description
-  return {payload:{model, n:1, size:'1024x1024', response_format:'b64_json', prompt},
-    reference:{shot,identities,description}, overflow:Math.max(0,text.length-capacity)}
+  return [visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
+}
+
+export function remainingSpace(adult,art) {
+  return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-1
+}
+
+export function compose(data, model, adult, art) {
+  const shot=clean(data.shot), description=clean(data.prompt), details=clean(data.details)
+  if (!description) throw new Error('format')
+  const identities=(Array.isArray(data.identities)?data.identities:[])
+    .filter(p=>validIdentities([p])).slice(0,4).map(({name,look})=>({name,look}))
+  const scene=[shot,description].filter(Boolean).join(' ')
+  const prompt=[imagePrefix(adult,art)+' '+scene,details].filter(Boolean).join('\n')
+  const length=[...prompt].length
+  const overflow=Math.max(0,length-IMAGE_LIMIT)
+  // Preserve the full draft for editing. A shortened payload must never be sent.
+  const payload=overflow?null:{model,n:1,size:'1024x1024',response_format:'b64_json',prompt}
+  return {payload,reference:{shot,identities,description,details},overflow,length}
 }

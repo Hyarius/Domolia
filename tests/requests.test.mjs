@@ -54,7 +54,10 @@ test('illustration instructions respect the selected moment, style and audience'
     const {prompt}=example('image',db,adult).body
     assert.ok(prompt.startsWith(input.visualStyle))
     assert.ok(prompt.includes('{{cadrage}}'))
-    assert.ok(!example('manual',db,adult).body.prompt.includes('{{cadrage}}'))
+    assert.ok(prompt.includes('{{détails de la scène et portraits visibles}}'))
+    const manual=example('manual',db,adult).body.prompt
+    assert.ok(manual.includes('{{mes détails facultatifs}}'))
+    assert.ok(!manual.includes('portraits visibles'))
     if (adult && !['cinema','custom'].includes(preset)) {
       assert.match(system,/explicitly establishes partial or full nudity/)
       assert.match(prompt,/non-photorealistic illustration.*fictional adults/)
@@ -86,11 +89,14 @@ test('pictures from older libraries load and an approved prompt round-trips with
   const picture={anchor:current.lines[0].id,file:newId()+'.png'}
   current.pictures.push(picture)
   validate(db)
-  const plan=compose({shot:'Wide.',prompt:'A train.'},db.models.image,false,db.art)
+  const plan=compose({shot:'Wide.',prompt:'A train.',details:'Two red carriages.'},db.models.image,false,db.art)
   Object.assign(picture,plan.reference)
   const saved=validate(JSON.parse(JSON.stringify(db))).runs[0].scenes[0].pictures[0]
-  assert.deepEqual(compose({shot:saved.shot,prompt:saved.description},db.models.image,false,db.art),plan)
+  assert.deepEqual(compose({shot:saved.shot,prompt:saved.description,details:saved.details},db.models.image,false,db.art),plan)
   assert.ok(compose({prompt:'x'.repeat(1500)},'test',false).overflow>0)
+  picture.details={invalid:true}
+  assert.throws(()=>validate(db),/archive/)
+  delete picture.details
   picture.description='x'.repeat(3001)
   assert.throws(()=>validate(db),/archive/)
 })

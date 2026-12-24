@@ -1,4 +1,4 @@
-import { compose, defaultArt, styles, validArt } from './art.js'
+import { compose, IMAGE_LIMIT, defaultArt, styles, validArt } from './art.js'
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { blank, restore, save, validate, validModel, filePattern } from './library.js'
@@ -287,16 +287,28 @@ function showAlternative(result) {
     ${button('acceptRewrite','Utiliser cette version','check')}
     ${button('close','Garder la précédente','','secondary')}</div>`)
 }
+function imageContext() {
+  const lines=run.scenes[index].lines
+  const anchor=lines.findIndex(line=>line.id===selected)
+  if (anchor<0) return ''
+  const passage=lines.slice(0,anchor+1).reverse()
+  return `<details class="panel passage"><summary>Comparer avec le passage</summary>
+    <p class="hint">Ligne sélectionnée, puis répliques précédentes. Cet extrait n’est pas ajouté au prompt.</p>
+    ${passage.map(l=>`<p><b>${e(l.speaker)}</b><br>${e(l.text)}</p>`).join('')}</details>`
+}
+
 function imageEditor(source={},reason='') {
   imageSource=source
   show(`<form id="manualImage" class="inspector"><div class="stack imageFields"><h2>${source.description?'Valider le prompt':'Décrire l’image'}</h2>
     ${reason?`<p role="alert">${e(reason)}</p>`:''}
-    <p class="hint">Modifie le cadrage et la description avant l’envoi à ${e(db.models.image)}. Le style enregistré est ajouté automatiquement.</p>
-    ${field('imageShot','Cadrage',source.shot,200,2,'Point de vue, composition…')}
-    ${field('description','Description visuelle',source.description,3000,5,'Sujet, geste, décor, lumière…',true)}
+    <p class="hint">Le style enregistré et les champs ci-dessous seront envoyés à ${e(db.models.image)}.</p>
+    ${imageContext()}
+    ${field('description','Description visuelle',source.description,3000,4,'Sujet, geste, décor, lumière…',true)}
+    ${field('imageDetails','Détails à conserver',source.details,3000,3,'Traits, vêtements, objets, positions…')}
+    ${field('imageShot','Cadrage',source.shot,3000,2,'Point de vue, composition…')}
     <div id="imagePreview" class="stack"></div>
     <p class="hint">Le prompt sera conservé avec l’image sur cet appareil et inclus dans ta sauvegarde.</p></div>
-    <div class="imageActions"><small>Une image payante · Aucun appel de texte</small>
+    <div class="imageActions"><small id="imageCount" role="status"></small>
     <button class="primary" type="submit">${icon('image')}Valider et générer l’image</button>
     ${button('close','Annuler','','text')}</div></form>`,'imageDialog')
   updateImage()
@@ -304,15 +316,20 @@ function imageEditor(source={},reason='') {
 function updateImage() {
   const prompt=$('#description').value.trim()
   const shot=$('#imageShot').value.trim()
-  const identities=prompt===imageSource.description?imageSource.identities:[]
-  const plan=prompt?compose({prompt,shot,identities},db.models.image,run.spec.adult,db.art):null
-  const over=plan?.overflow
+  const details=$('#imageDetails').value.trim()
+  const unchanged=details===(imageSource.details || '') && (details!=='' || prompt===imageSource.description)
+  const identities=unchanged?imageSource.identities:[]
+  const plan=prompt?compose({prompt,shot,details,identities},db.models.image,run.spec.adult,db.art):null
   const view=$('#imagePreview')
   const expanded=[...view.querySelectorAll('details')].map(d=>d.open)
-  view.innerHTML=plan?(over?`<p role="alert">Raccourcis le prompt de ${over} caractères pour respecter la limite de 1 500. L’aperçu est tronqué.</p>`:'')+inspect('image',plan.payload):''
+  view.innerHTML=plan?.payload?inspect('image',plan.payload):''
   view.querySelectorAll('details').forEach((d,i)=>{if (i<expanded.length) d.open=expanded[i]})
-  $('#manualImage button[type=submit]').disabled=!plan || !!over
-  return over?null:plan
+  const count=$('#imageCount')
+  count.classList.toggle('danger',!!plan?.overflow)
+  count.textContent=plan?.overflow?`Retire ${plan.overflow} caractère${plan.overflow>1?'s':''} · ${plan.length} / ${IMAGE_LIMIT}`:
+    (plan?`${plan.length} / ${IMAGE_LIMIT} · `:'')+'Une image payante · Sans appel de texte'
+  $('#manualImage button[type=submit]').disabled=!plan?.payload
+  return plan?.payload?plan:null
 }
 function viewPicture(file) {
   const picture=run.scenes[index].pictures.find(p=>p.file===file)
@@ -330,7 +347,7 @@ async function prepareIllustration(current,anchor) {
   activity('Composition de la scène…')
   try {
     return await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
-      result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art))
+      result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art,run,current))
   } catch (problem) {
     // The journal retains the original provider error. Only adjust the UI at this stage.
     if (problem.message==='length') throw new Error('directorLength')
@@ -624,7 +641,7 @@ async function action(command) {
       render()
       if (replacement) showAlternative(replacement)
       if (directionFailure) imageEditor({},directionFailure)
-      if (prepared) imageEditor(prepared.reference,prepared.overflow?'Description raccourcie pour respecter la limite de 1 500 caractères.':'')
+      if (prepared) imageEditor(prepared.reference)
       if (plan && !picture) imageEditor(plan.reference,error || 'Envoi interrompu. Vérifie le journal IA avant de réessayer.')
       if (picture) {
         const image=app.querySelector(`[data-act="zoom:${picture}"]`)

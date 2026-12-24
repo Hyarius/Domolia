@@ -19,7 +19,8 @@ export function example(kind, {models,art}, adult=false, pace=2, mode='auto') {
   if (['credits','textModels','imageModels'].includes(kind)) return {op:kind}
   if (kind==='book'||kind==='simple') return chat(authorRequest('{{idée}}',adult,models.text,kind==='simple'))
   if (kind==='image'||kind==='manual') {
-    const data=kind==='image'?{shot:'{{cadrage}}',prompt:'{{description générée}}'}:{prompt:'{{ma description}}'}
+    const data={shot:'{{cadrage}}',prompt:kind==='image'?'{{description générée}}':'{{ma description}}',
+      details:kind==='image'?'{{détails de la scène et portraits visibles}}':'{{mes détails facultatifs}}'}
     return {op:'image',body:compose(data,models.image,adult,art).payload}
   }
   const person={name:'{{nom}}',appearance:'{{apparence}}',personality:'{{personnalité}}',history:'{{passé}}',voice:'{{voix}}'}

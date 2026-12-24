@@ -237,7 +237,10 @@ test('the chosen style reaches both image stages without altering the book or fo
     if (preset!=='ink') assert.doesNotMatch(image.prompt,/Graphic novel/)
   }
   const db={...initial(),runs:[run],art:{preset:'custom',details:'B'.repeat(320)}}
-  const image=engine.pictureRequest(JSON.stringify({shot:'a'.repeat(200),prompt:'C'.repeat(1250)}),'test',true,db.art)
+  const oversized=engine.illustrationPlan(JSON.stringify({shot:'a'.repeat(200),prompt:'C'.repeat(1250)}),'test',true,db.art)
+  assert.equal(oversized.payload,null)
+  assert.equal(oversized.reference.description.length,1250)
+  const image=engine.pictureRequest(JSON.stringify({shot:'a'.repeat(200),prompt:'C'.repeat(650)}),'test',true,db.art)
   assert.ok(image.prompt.length<=1500)
   assert.ok(image.prompt.startsWith(db.art.details))
   assert.deepEqual(validate(JSON.parse(JSON.stringify(db))).art,db.art)
@@ -286,7 +289,12 @@ test('director has a separate completion budget at all reading speeds',()=>{
 
 test('long complete art direction is bounded at the image boundary with intact Unicode',()=>{
   const raw=JSON.stringify({shot:'Wide shot.',prompt:'A train crosses the bridge. '+'🌉'.repeat(1600)})
-  const payload=engine.pictureRequest(raw,'chroma',false)
+  const plan=engine.illustrationPlan(raw,'chroma',false)
+  assert.equal(plan.payload,null)
+  assert.equal(plan.reference.description,JSON.parse(raw).prompt)
+  assert.throws(()=>engine.pictureRequest(raw,'chroma',false),/size/)
+  const prompt=[...plan.reference.description].slice(0,-plan.overflow).join('')
+  const payload=engine.pictureRequest(JSON.stringify({shot:plan.reference.shot,prompt}),'chroma',false)
   assert.equal([...payload.prompt].length,1500)
   assert.equal(payload.prompt.isWellFormed(),true)
   assert.match(payload.prompt,/fully clothed.*Wide shot.*train crosses the bridge/)
@@ -349,4 +357,43 @@ test('a technical boundary wins over an end flag and can be skipped without eras
   assert.equal(reply.resumeAfter.length,4)
   assert.equal(reply.sceneTitle,previous.title)
   assert.throws(()=>engine.skipCheckpoint(run),/state/)
+})
+
+test('confirmed subjects keep the full book portrait despite a lossy recap and short director response',()=>{
+  const run=start(), selected=engine.last(run)
+  const look='Petite, cheveux courts, lunettes rondes et une mèche blanche.'
+  run.spec.people.push({name:'Léa',appearance:look},{name:'Ilya',appearance:'Absent portrait'})
+  selected.memory.cast=[{name:'LÉA',appearance:'Short hair',state:'Private thought'}]
+  const request=engine.directorRequest(run,selected,selected.lines[1].id,'writer')
+  assert.equal(body(request).appearance.length,0)
+  assert.ok(body(request).portraits.some(p=>p.appearance===look))
+  assert.match(request.messages[0].content,/relative orientations/)
+  const raw=JSON.stringify({prompt:'Léa sits down.',shot:'From above.',continuity:'Bench perpendicular to the tracks.',
+    identities:[{name:'LE\u0301A',look:'Short hair'},{name:'Léa',look:'Duplicate'},null]})
+  const plan=engine.illustrationPlan(raw,'painter',false,undefined,run,selected)
+  assert.equal(plan.reference.details,'Bench perpendicular to the tracks.\nLéa — '+look)
+  assert.ok(plan.payload.prompt.endsWith(plan.reference.details))
+  assert.doesNotMatch(plan.payload.prompt,/Private thought|Absent portrait|Short hair|Duplicate|Driver|Bonjour/)
+})
+
+test('only visible appearance overrides reach the image and manual edits can remove them',()=>{
+  const run=start(), selected=engine.last(run)
+  engine.editProfile(run,'Alma',{appearance:'Tresse blanche',personality:'Quiet',history:'Driver',voice:'Calm'})
+  const frame=JSON.stringify({prompt:'Alma waves.',identities:[{name:'ALMA',look:'Red'}]})
+  const plan=engine.illustrationPlan(frame,'painter',false,undefined,run,selected)
+  assert.match(plan.payload.prompt,/Alma — Tresse blanche/)
+  assert.doesNotMatch(plan.payload.prompt,/Red|Quiet|Driver|Calm/)
+  const empty=engine.illustrationPlan('{"prompt":"A ticket on a bench."}','painter',false,undefined,run,selected)
+  assert.equal(empty.reference.details,'')
+  assert.doesNotMatch(empty.payload.prompt,/Alma|Tresse blanche/)
+})
+
+test('long framing and oversized visual notes survive intact for review',()=>{
+  const shot='Wide shot. '.repeat(22).trim()
+  const details='Left corner. '.repeat(115).trim()
+  const plan=engine.illustrationPlan(JSON.stringify({prompt:'A clock.',shot,continuity:details}),'painter',false)
+  assert.equal(plan.reference.shot,shot)
+  assert.equal(plan.reference.details,details)
+  assert.ok(plan.overflow>0)
+  assert.equal(plan.payload,null)
 })
