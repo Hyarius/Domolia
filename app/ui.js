@@ -135,8 +135,9 @@ window.domoliaBack=back
 window.addEventListener('cancel-ai',event=>(lookups.get(event.detail) ?? operation)?.abort())
 function openRun(r) {
   inputMode='auto'
-  run=r; index=r.scenes.length-1
-  if (index && !r.scenes[index].lines.length) index--
+  run=r
+  engine.updateCheckpoint(run)
+  index=engine.replyIndex(run)
   draft=''
   go('chat','bottom')
 }
@@ -244,9 +245,10 @@ async function recap() {
     result=>transaction(()=>engine.finishScene(run,result.text)))
 }
 async function send(input) {
-  if (run.pending) return recap()
-  if (index!==run.scenes.length-1) return
-  const firstReply=run.scenes[index].lines.length+(input?1:0)
+  if (index<engine.replyIndex(run)) return
+  // Save a successful checkpoint before narration so retries cannot pay for it twice.
+  if (run.pending) await recap()
+  const firstReply=engine.last(run).lines.length+(input?1:0)
   activity('Le narrateur écrit…')
   if (input) {
     $('.thread').insertAdjacentHTML('beforeend',`<div class="line mine"><div class="bubble"><span class="by">Moi</span><span class="speech">${e(input)}</span></div></div>`)
@@ -255,6 +257,7 @@ async function send(input) {
   const turn=await request('turn','chat',engine.narratorRequest(run,input,db.models.text,inputMode),
     result=>engine.readTurn(result.text,run))
   await transaction(()=>engine.applyTurn(run,input,turn,inputMode))
+  index=run.scenes.length-1
   draft=''
   inputMode='auto'
   working=''
@@ -262,7 +265,6 @@ async function send(input) {
   // Keep the start of a long reply in view, especially at the reading preset.
   const first=$('.thread').querySelectorAll('[data-line]')[firstReply]
   first?.scrollIntoView({block:'start'})
-  if (run.pending) await recap()
 }
 async function rewrite() {
   const alt=engine.alternative(run,selected)
@@ -464,7 +466,9 @@ async function action(command) {
       <button class="primary" type="submit">${icon('check')}Enregistrer la fiche</button></form>`)
   }
   if (op==='rhythm') return show(views.rhythmPanel(run.pace))
-  if (op==='journal') return show(views.journal(run,index))
+  if (op==='journal') return show(views.journal(run,index,saved))
+  if (op==='endScene') return confirmAction('Terminer la scène ?','Un appel de texte payant résumera cet échange. Tu pourras ensuite répondre ou continuer.','recap','Résumer et terminer')
+  if (op==='skipSummary') return confirmAction('Continuer sans résumé ?','Tout le dialogue restera consultable. Le narrateur reprendra avec la mémoire précédente et les quatre dernières lignes.','skipCheckpoint','Continuer sans résumé')
   if (op==='zoom' && filePattern.test(id)) return viewPicture(id)
   if (op==='clear') return confirmAction('Effacer la clé ?','Tes histoires restent sur ce téléphone.','clearOK','Effacer la clé')
   if (op==='import') return confirmAction('Restaurer la bibliothèque ?','Cette opération remplacera tes histoires, scénarios et réglages de modèles. Ta clé restera en place.','importOK','Choisir une sauvegarde')
@@ -503,7 +507,6 @@ async function action(command) {
         run=chosen
       })
       render('bottom')
-      if (run.pending) await recap()
     } else if (op==='exportBook') {
       await api('bookOut',{document:bookFile(item)})
       notify('Livre exporté en JSON.')
@@ -585,9 +588,9 @@ async function action(command) {
       render(); notify(op==='pace'?'Rythme mis à jour.':'Faits enregistrés.')
     } else if (op==='scene') {
       index=Number(id); render('top')
-      if (!run.scenes[index].lines.length && saved) await send('')
     } else if (op==='continue'||op==='send') await send(op==='send'?draft.trim():'')
     else if (op==='recap') await recap()
+    else if (op==='skipCheckpoint') await transaction(()=>engine.skipCheckpoint(run))
     else if (op==='illustrate') prepared=await prepareIllustration(run.scenes[index],selected)
     else if (op==='manualImage') picture=await illustrate(plan)
     else if (op==='export') {

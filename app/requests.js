@@ -42,7 +42,7 @@ export function example(kind, {models,art}, adult=false, pace=2, mode='auto') {
     return chat(directorRequest(run,current,'3',models.text,art))
   }
   if (kind==='recap'||kind==='checkpoint') {
-    run.pending=true
+    run.pending=kind==='checkpoint'
     current.next=kind==='checkpoint'?current.title:'{{scène suivante}}'
     current.checkpoint=kind==='checkpoint'
     return chat(recapRequest(run,models.text))

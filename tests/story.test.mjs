@@ -31,7 +31,7 @@ test('a failed summary preserves the last turn and can be retried without replay
   const before=JSON.stringify(run)
   assert.throws(()=>engine.finishScene(run,'{}'))
   assert.equal(JSON.stringify(run),before)
-  assert.throws(()=>engine.narratorRequest(run,'','test'))
+  assert.equal(latest(engine.narratorRequest(run,'Encore ?','test')).action,'Encore ?')
   assert.equal(body(engine.recapRequest(run,'test')).scene.at(-1).text,'Code 9943.')
   engine.finishScene(run,JSON.stringify(memory))
   assert.equal(run.scenes.length,2)
@@ -293,4 +293,60 @@ test('long complete art direction is bounded at the image boundary with intact U
   assert.equal(payload.n,1)
   assert.equal(payload.model,'chroma')
   assert.equal(payload.max_tokens,undefined)
+})
+
+test('repeated end flags from the opening onward never force a recap or lock the conversation',()=>{
+  const run=engine.begin(template)
+  for (let i=0;i<8;i++) {
+    const input=i?'Réponse '+i:''
+    const request=engine.narratorRequest(run,input,'test','speech')
+    assert.equal(latest(request).action,input || null)
+    engine.applyTurn(run,input,beat,'speech')
+    assert.equal(run.pending,false)
+    assert.equal(run.scenes.length,1)
+  }
+  assert.equal(engine.last(run).lines.filter(l=>l.role==='player').length,7)
+  assert.equal(body(engine.recapRequest(run,'test')).nextTitle,'À bord')
+  assert.ok(engine.alternative(run,engine.last(run).lines.at(-1).id))
+})
+
+test('old pending and summarized saves accept a direct reply with the last exchange after reload',()=>{
+  const run=start()
+  engine.applyTurn(run,'Je vous écoute.',beat)
+  run.pending=true
+  engine.last(run).checkpoint=false
+  const reload=r=>validate(JSON.parse(JSON.stringify({...initial(),runs:[r]}))).runs[0]
+  const recovered=reload(run)
+  engine.updateCheckpoint(recovered)
+  assert.equal(recovered.pending,false)
+  assert.equal(latest(engine.narratorRequest(recovered,'Merci.','test')).action,'Merci.')
+  engine.finishScene(recovered,JSON.stringify(memory))
+  const resumed=reload(recovered)
+  assert.equal(engine.replyIndex(resumed),0)
+  const reply=latest(engine.narratorRequest(resumed,'Le code ?','test','speech'))
+  assert.equal(reply.mode,'speech')
+  assert.equal(reply.resumeAfter.at(-1).text,'Code 9943.')
+  engine.applyTurn(resumed,'Le code ?',beat,'speech')
+  assert.equal(engine.replyIndex(resumed),1)
+  assert.equal(engine.last(resumed).lines[0].text,'Le code ?')
+  assert.deepEqual(resumed.scenes[0].lines,run.scenes[0].lines)
+})
+
+test('a technical boundary wins over an end flag and can be skipped without erasing any transcript',()=>{
+  const run=start()
+  assert.throws(()=>engine.skipCheckpoint(run),/state/)
+  const lines=Array(5).fill({speaker:'Alma',text:'a'.repeat(2800)})
+  engine.applyTurn(run,'',{...beat,lines})
+  assert.equal(run.pending,true)
+  const previous=structuredClone(engine.last(run))
+  assert.equal(body(engine.recapRequest(run,'test')).checkpoint,true)
+  assert.throws(()=>engine.finishScene(run,'{}'))
+  engine.skipCheckpoint(run)
+  assert.deepEqual(run.scenes[0],previous)
+  assert.equal(run.pending,false)
+  const reply=latest(engine.narratorRequest(run,'Attends.','test','speech'))
+  assert.equal(reply.action,'Attends.')
+  assert.equal(reply.resumeAfter.length,4)
+  assert.equal(reply.sceneTitle,previous.title)
+  assert.throws(()=>engine.skipCheckpoint(run),/state/)
 })

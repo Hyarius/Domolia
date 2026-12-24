@@ -25,6 +25,25 @@ export function begin(template) {
 export const last = run => run.scenes[run.scenes.length - 1]
 export const MAX_SCENE = 14000
 export const MAX_CHARACTERS = 32
+
+// A completed recap leaves an empty continuation. Keep the last exchange visible
+// and writable until the reader actually submits the first turn in that continuation.
+export function replyIndex(run) {
+  const end=run.scenes.length-1
+  return end && !last(run).lines.length ? end-1 : end
+}
+const atLimit = current => current.lines.length >= 100 ||
+  current.lines.reduce((n,l)=>n+l.text.length+l.speaker.length,0) >= MAX_SCENE
+
+// Older builds also marked short scenes pending on a model-generated end flag.
+export function updateCheckpoint(run) {
+  const current=last(run)
+  run.pending=atLimit(current)
+  if (run.pending) {
+    current.next=current.title
+    current.checkpoint=true
+  }
+}
 export const inputModes = {auto:'Libre', speech:'Parole', action:'Action'}
 const playerInput = (text, mode='auto') => mode==='auto' ? {player:text} : {player:text, mode}
 export const textOf = lines => lines.map(({ role, speaker, text, mode }) =>
@@ -134,8 +153,8 @@ export function narratorRequest(run, input, model, mode='auto', revision=null) {
   const instruction = nextMove(run, current, input)
   const {scene, recentProgress, ...setup}=context(run,current)
   const prior=run.scenes.at(-2)
-  if (prior?.checkpoint && !current.lines.length) {
-    // At a technical cut, preserve the last words verbatim as well as the summary.
+  if (prior && !current.lines.length && (prior.checkpoint || input)) {
+    // A reply to a previous scene's final line still needs its exact wording.
     setup.resumeAfter=textOf(prior.lines.slice(-4)).map(line=>line.player
       ? {...line,player:line.player.slice(-450)} : {...line,text:line.text.slice(-450)})
   }
@@ -152,7 +171,7 @@ Prefer one telling detail over a paragraph of interpretation. Use Narrateur only
 ${policy(run.spec.adult)}
 ${pace[2]} These are ceilings. Never pad a reply to meet a quota. Stop before taking a choice away from the player.
 Return a JSON object with lines first: {"lines":[{"speaker":"exact name or Narrateur","text":"..."}],"title":"short scene title","change":"one newly established fact, or empty","endScene":false,"nextTitle":""}.
-A character line is speech alone, no speaker prefix, quotation marks, stage directions or Markdown. Keep exact names. A narrator line is prose only. Use French for all content. End a scene only at a natural break in time, place or dramatic goal. If it ends give nextTitle, never start it here.`,
+A character line is speech alone, no speaker prefix, quotation marks, stage directions or Markdown. Keep exact names. A narrator line is prose only. Use French for all content. Leave room for the reader to answer. A question, a pause, a choice or the end of a reply is not a scene break. Keep endScene false during an exchange. Only suggest a nextTitle and endScene true at an actual break in time or place. The reader decides when to change scenes.`,
     {},model,[850,1100,1600,2400,3800][run.pace],0.8)
   request.messages=[request.messages[0],...conversation(current,setup,latest)]
   return request
@@ -209,13 +228,10 @@ export function applyTurn(run, input, turn, mode='auto') {
   if (!current.lines.length) current.title = turn.title
   if (input) current.lines.push({id: newId(), role: 'player', speaker: 'Moi', text: input, mode})
   current.lines.push(...turn.lines.map((line,i) => ({...line, role:'story', id:newId(),turnStart:i===0})))
-  const long = current.lines.reduce((n, l) => n + l.text.length + l.speaker.length, 0) >= MAX_SCENE ||
-    current.lines.length >= 100
-  if (turn.endScene || long) {
-    run.pending = true
-    current.next = turn.endScene ? turn.nextTitle : current.title
-    current.checkpoint = !turn.endScene
-  }
+  // A suggested title is advisory. Only the local context budget requires a checkpoint.
+  if (turn.endScene && turn.nextTitle) current.next=turn.nextTitle
+  else delete current.next
+  updateCheckpoint(run)
   run.updated = Date.now()
 }
 
@@ -235,9 +251,16 @@ export function alternative(run, anchor) {
     avoid:reply.map(l=>l.text).join(' ').slice(0,600)}
 }
 
+// A manual break has no side effects until the recap has been validated.
+function recapTarget(run) {
+  const current=last(run)
+  if (!current.lines.length) throw new Error('state')
+  return {checkpoint:run.pending, nextTitle:run.pending ? current.title : current.next || 'Suite'}
+}
+
 export function recapRequest(run, model) {
   const current = last(run)
-  if (!run.pending) throw new Error('state')
+  const target=recapTarget(run)
   return jsonResponse(`You maintain the memory of a French interactive story. Summarize in French.
 ${continuityRules}
 Merge previous continuity with events that actually happened. Separate requests, plans and beliefs from facts. Never turn a narrator's speculation into a decision by the player. The original brief will accompany the next scene verbatim, so avoid repeating its static background. Retain the hero's decisions, constraints, chronology,
@@ -248,7 +271,7 @@ If checkpoint is true, preserve the immediate action and physical positions to r
 Return only JSON {"summary":"combined memory under 2400 characters","cast":[{"name":"exact name","appearance":"stable visual traits","state":"current goals, knowledge and relationships"}],"threads":["unresolved event"]}.
 Include only changed or newly seen characters, using exact prior names, at most 16. Use at most 240
 characters per appearance, 360 per state and 8 threads of 220 characters. No prose outside JSON.`,
-    {...context(run, current), checkpoint: current.checkpoint, nextTitle: current.next}, model, 3600, 0.18)
+    {...context(run, current), ...target}, model, 3600, 0.18)
 }
 export function readMemory(raw, previous) {
   const data = object(raw)
@@ -273,14 +296,24 @@ export function readMemory(raw, previous) {
     threads: data.threads.map(t => short(t, 260))}
 }
 export function finishScene(run, raw) {
-  if (!run.pending) throw new Error('state')
   const current = last(run)
+  const target=recapTarget(run)
   const memory = readMemory(raw, current.memory)
   for (const person of memory.cast) {
     const manual = run.profiles.find(c => fold(c.name)===fold(person.name))
     if (manual?.appearance) person.appearance = manual.appearance
   }
-  run.scenes.push(scene(current.next, memory))
+  advance(run,memory,target)
+}
+
+export function skipCheckpoint(run) {
+  if (!run.pending || !last(run).checkpoint) throw new Error('state')
+  advance(run,structuredClone(last(run).memory),recapTarget(run))
+}
+
+function advance(run,memory,{checkpoint,nextTitle}) {
+  Object.assign(last(run),{next:nextTitle,checkpoint})
+  run.scenes.push(scene(nextTitle, memory))
   run.pending = false
   run.updated = Date.now()
 }
