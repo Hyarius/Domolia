@@ -13,6 +13,13 @@
 <body>
   <main id="app"><p class="splash">Domolia</p></main>
   <dialog id="sheet" aria-label="Options"></dialog>
+  <dialog id="review" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle"></h2>
+    <p class="hint" id="reviewNote"></p>
+    <div class="stack inspector" id="reviewBody"></div>
+    <div class="row"><button id="decline" type="button" class="secondary" autofocus>Annuler</button>
+      <button id="approve" type="button" class="primary">Confirmer l’envoi</button></div>
+  </dialog>
   <dialog id="logs" aria-label="Journal IA"></dialog>
   <div id="toast" role="status" hidden></div>
 </body>

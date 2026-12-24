@@ -90,6 +90,7 @@ export function settings(db, saved, status, back, catalog={}) {
       <p class="hint">Clé chiffrée sur cet appareil. La vérification consulte ton solde. Les scènes et les consignes utiles sont envoyées à OpenUncensored lors des générations payantes.</p>
     </section>
     ${button('logs','Journal IA','list','secondary')}
+    ${button('requests','Requêtes IA','pages','secondary')}
     <details class="panel"><summary>Modèles d’IA</summary><form id="models" class="stack">
       ${picker('text','Narration et résumés',db.models.text,catalog.text)}
       ${picker('image','Illustrations',db.models.image,catalog.image)}

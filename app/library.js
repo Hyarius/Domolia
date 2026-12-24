@@ -31,6 +31,7 @@ function validScene(s) {
       ['story','player'].includes(l.role) && (l.turnStart===undefined || typeof l.turnStart==='boolean') &&
       (l.mode===undefined || (typeof l.mode==='string' && Object.hasOwn(inputModes,l.mode))) && string(l.text,3000) && string(l.speaker,60)) &&
     Array.isArray(s.pictures) && s.pictures.every(p => filePattern.test(p.file) &&
+      (p.description === undefined || string(p.description,3000)) &&
       (p.shot === undefined || string(p.shot,200)) && (p.identities === undefined || validIdentities(p.identities)) &&
       s.lines.some(l => l.id === p.anchor)) &&
     (s.next === undefined || string(s.next,90))

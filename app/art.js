@@ -39,15 +39,25 @@ export const validIdentities = list => Array.isArray(list) && list.length <= 4 &
   typeof p?.name === 'string' && p.name.trim() && p.name.length <= 60 &&
   typeof p.look === 'string' && p.look.trim() && p.look.length <= 160)
 
+export function adultDrawing(adult, art=defaultArt) {
+  return adult && ['ink','watercolor','anime','manga','painting'].includes(art.preset)
+}
+
 export function compose(data, model, adult, art) {
   const style = visualStyle(art)
   const shot = typeof data.shot === 'string' && data.shot.length <= 200 ? data.shot.trim() : ''
   const identities = validIdentities(data.identities) ? data.identities.map(({name,look})=>({name,look})) : []
   if (typeof data.prompt !== 'string' || !data.prompt.trim()) throw new Error('format')
-  const safety = adult ? 'Consenting fictional adults 18+ only. No photorealistic nudity.' : 'General audience, fully clothed.'
+  const safety = !adult ? 'General audience, fully clothed.' : adultDrawing(adult,art)
+    ? 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Keep the stated clothing and natural pose.'
+    : 'Consenting fictional adults 18+ only. No photorealistic nudity.'
   const prefix = [style, safety, 'One square frame, no text or watermark.', shot].filter(Boolean).join(' ')
   // The prompt already binds each visible person's traits to their position and action.
   // Keep the entire chosen style and the focal action even on providers limited to 1500 characters.
-  const prompt = [...(prefix+' '+data.prompt.trim())].slice(0,1500).join('')
-  return {payload:{model, n:1, size:'1024x1024', response_format:'b64_json', prompt}, reference:{shot,identities}}
+  const text = [...data.prompt.trim()]
+  const capacity = 1500 - [...prefix].length - 1
+  const description = text.slice(0,capacity).join('').trimEnd()
+  const prompt = prefix+' '+description
+  return {payload:{model, n:1, size:'1024x1024', response_format:'b64_json', prompt},
+    reference:{shot,identities,description}, overflow:Math.max(0,text.length-capacity)}
 }

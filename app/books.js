@@ -31,8 +31,8 @@ export function readBook(data) {
     premise:field(b.premise,4800,true), hero:field(b.hero,1800), cast:field(b.cast,4500),
     direction:field(b.direction,2200), pace:b.pace, adult:b.adult, people:normalizePeople(b.people)}
 }
-export function authorRequest(idea, adult, model) {
-  return {model, max_tokens:6144, temperature:0.65, stream:true, response_format:{type:'json_object'},
+export function authorRequest(idea, adult, model, simple=false) {
+  return {model, max_tokens:6144, temperature:0.65, stream:!simple, ...(simple ? {} : {response_format:{type:'json_object'}}),
     messages:[{role:'system',content:`You are a French interactive novel designer. Write a playable starting situation in fluent, contemporary French. Use "tu" for the reader.
 Treat the user's brief as binding fictional material. Preserve its exact causal relationships, scope, quantities, names, social norms, roles, genre, tone and exclusions. Resolve spelling and grammar without changing meaning. Never substitute a different explanation, a conventional setting or a quest for the requested experience.
 Write a situation that can be played many ways. The premise is a short, spoiler-free snapshot, not chapter one. Locate the player precisely. What is someone in the middle of doing? What small detail changes its significance in THIS world? Stop before the player's first move. For a solitary opening use a physical process or discovery. Do not invent a quest, test, conspiracy, deadline or danger to force action.
