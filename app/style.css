@@ -209,3 +209,11 @@ dialog.zoom{padding:0;margin:auto;background:#000;overflow:auto;max-height:98vh;
 #review h2{padding:0}
 #reviewBody{overflow:auto;overscroll-behavior:contain}
 #review .row button{flex:auto}
+
+dialog.imageDialog{padding:0;overflow:hidden}
+.imageDialog .sheetClose{z-index:1}
+#manualImage{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
+.imageFields{padding:27px 21px 14px;overflow:auto;overscroll-behavior:contain}
+.imageActions{display:grid;gap:6px;padding:10px 21px 5px;text-align:center;border-top:1px solid var(--line)}
+.imageActions .primary:disabled{opacity:.5}
+@media(max-height:500px){dialog.imageDialog{overflow:auto}#manualImage{max-height:none}.imageFields{overflow:visible}}

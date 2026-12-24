@@ -82,7 +82,7 @@ export function inspect(op,body) {
   const {method,path}=endpoint(op)
   const headers={Authorization:'Bearer [masqué]',Accept:body?.stream?'text/event-stream, application/json':'application/json'}
   if (body) headers['Content-Type']='application/json; charset=utf-8'
-  const route=`<div class="destination"><strong>${e(body?.model || 'OpenUncensored')}</strong><small>${method} https://api.openuncensored.com${e(path)}</small></div>`
+  const route=`<div class="destination"><strong>${e(body?.model || 'OpenUncensored')}</strong><small>https://api.openuncensored.com<br>${method} ${e(path)}</small></div>`
   const transport=section('En-têtes de l’application',JSON.stringify(headers,null,2))
   if (!body) return route+'<p>Aucun corps de requête.</p>'+transport
   const {messages,prompt,...params}=body

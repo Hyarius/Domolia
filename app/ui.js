@@ -287,15 +287,16 @@ function showAlternative(result) {
 }
 function imageEditor(source={},reason='') {
   imageSource=source
-  show(`<form id="manualImage" class="stack inspector"><h2>${source.description?'Valider le prompt':'Décrire l’image'}</h2>
+  show(`<form id="manualImage" class="inspector"><div class="stack imageFields"><h2>${source.description?'Valider le prompt':'Décrire l’image'}</h2>
     ${reason?`<p role="alert">${e(reason)}</p>`:''}
     <p class="hint">Modifie le cadrage et la description avant l’envoi à ${e(db.models.image)}. Le style enregistré est ajouté automatiquement.</p>
     ${field('imageShot','Cadrage',source.shot,200,2,'Point de vue, composition…')}
     ${field('description','Description visuelle',source.description,3000,5,'Sujet, geste, décor, lumière…',true)}
     <div id="imagePreview" class="stack"></div>
-    <p class="hint">Une image sera facturée. Aucun nouvel appel de texte. Le prompt sera conservé avec l’image sur cet appareil.</p>
+    <p class="hint">Le prompt sera conservé avec l’image sur cet appareil et inclus dans ta sauvegarde.</p></div>
+    <div class="imageActions"><small>Une image payante · Aucun appel de texte</small>
     <button class="primary" type="submit">${icon('image')}Valider et générer l’image</button>
-    ${button('close','Annuler','','text')}</form>`)
+    ${button('close','Annuler','','text')}</div></form>`,'imageDialog')
   updateImage()
 }
 function updateImage() {
@@ -639,7 +640,7 @@ document.addEventListener('change',({target})=>{
     catch { target.value=reviewMode(); notify(errors.storage) }
     return
   }
-  if (target.closest('#sheet .inspector')) return refreshExample()
+  if (target.matches('#sheet .inspector select')) return refreshExample()
   if (!target.matches('[data-model]')) return
   const custom=$('#'+target.id+'Id')
   custom.closest('div').hidden=!!target.value
