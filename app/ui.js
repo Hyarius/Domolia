@@ -1,4 +1,4 @@
-import { defaultArt, styles, validArt } from './art.js'
+import { compose, defaultArt, styles, validArt } from './art.js'
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { blank, restore, save, validate, validModel, filePattern } from './library.js'
@@ -27,7 +27,9 @@ const errors = {
   timeout:'La réponse a pris trop de temps. Vérifie tes crédits avant de réessayer.',
   format:'Réponse du modèle illisible. Réessaie ou change de modèle dans les réglages.',
   hero:'Le narrateur a tenté de jouer ton rôle. Réessaie.',
-  picture:'L’image reçue est illisible.', length:'Réponse trop longue. Essaie un rythme plus court.',
+  picture:'L’image reçue est illisible.', length:'Le modèle a atteint sa limite de réponse.',
+  directorLength:'La description a atteint la limite du modèle de texte. Aucune image n’a été demandée.',
+  directorFormat:'La description reçue est inutilisable. Aucune image n’a été demandée.',
   size:'La réponse ou la requête dépasse la taille permise.',
   archive:'Sauvegarde illisible ou incompatible. La bibliothèque est inchangée.',
   storage:'Échec de l’enregistrement. Vérifie le stockage disponible.',
@@ -245,12 +247,33 @@ function showAlternative(result) {
     ${button('acceptRewrite','Utiliser cette version','check')}
     ${button('close','Garder la précédente','','secondary')}</div>`)
 }
-async function illustrate() {
+function manualImage(reason='') {
+  show(`<form id="manualImage" class="stack"><h2>Décrire l’image</h2>
+    ${reason?`<p role="alert">${e(reason)}</p>`:''}
+    ${field('description','Description visuelle','',900,5,'Sujet, geste, décor, lumière et cadrage…',true)}
+    <p class="hint">Domolia enverra uniquement ta description, ton style et les consignes de rendu à ${e(db.models.image)}. Une image sera facturée, sans nouvel appel au modèle de texte.</p>
+    <button class="primary" type="submit">${icon('image')}Générer avec ma description</button>
+    ${button('close','Annuler','','text')}</form>`)
+}
+async function prepareIllustration(current,anchor) {
+  activity('Composition de la scène…')
+  try {
+    return await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
+      result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art))
+  } catch (problem) {
+    // The journal retains the original provider error. Only adjust the UI at this stage.
+    if (problem.message==='length') throw new Error('directorLength')
+    if (['empty','format'].includes(problem.message)) throw new Error('directorFormat')
+    throw problem
+  }
+}
+async function illustrate(description) {
   const current=run.scenes[index]
   const anchor=selected
-  activity('Composition de la scène…')
-  const {payload,reference}=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
-    result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art))
+  if (!current.lines.some(line=>line.id===anchor)) throw new Error('anchor')
+  const {payload,reference}=description===undefined
+    ? await prepareIllustration(current,anchor)
+    : compose({prompt:description},db.models.image,run.spec.adult,db.art)
   activity('Illustration en cours…')
   const {file}=await request('image','image',payload,result=>{
     if (!filePattern.test(result.file)) throw new Error('picture')
@@ -273,8 +296,9 @@ function selectLine(id) {
     ${saved && index===run.scenes.length-1 && engine.alternative(run,id)?
       button('revision','Autre version de la réponse','retry','secondary'):''}
     ${button('connect','Style visuel · '+styles[(db.art ?? defaultArt).preset][0],'settings','text')}
-    <p>La composition utilise toute cette scène, en privilégiant ce moment. Un appel de texte et une image seront facturés par OpenUncensored.</p>
-    ${saved?button('illustrate','Générer une image','image'):button('connect','Connecter OpenUncensored','key')}</div>`)
+    <p>La composition automatique privilégie ce moment de la scène. OpenUncensored facture un appel de texte puis une image.</p>
+    ${saved?button('illustrate','Générer une image','image')+button('describeImage','Décrire l’image moi-même','edit','text'):
+      button('connect','Connecter OpenUncensored','key')}</div>`)
 }
 async function checkKey() {
   status={text:'Vérification en cours…'}
@@ -303,6 +327,8 @@ async function action(command) {
     $('#draft').placeholder=views.inputHints[id]
     return $('#draft').focus()
   }
+  if (op==='describeImage') return manualImage()
+  if (op==='manualImage' && !$('#description').value.trim()) return $('#description').focus()
   if (op==='revision') {
     return show(`<div class="stack"><h2>Autre version</h2>
       <p>La dernière réponse sera réécrite en entier. Tu pourras comparer avant de la remplacer. Un appel de texte sera facturé.</p>
@@ -368,7 +394,7 @@ async function action(command) {
   if (op==='import') return confirmAction('Restaurer la bibliothèque ?','Cette opération remplacera tes histoires, scénarios et réglages de modèles. Ta clé restera en place.','importOK','Choisir une sauvegarde')
   busy=true
   operation=new AbortController()
-  let picture, bookReply, replacement
+  let picture, bookReply, replacement, directionFailure
   error=''
   try {
     if (op==='authorKey'||op==='write'||op==='writeSimple') {
@@ -492,6 +518,7 @@ async function action(command) {
     } else if (op==='continue'||op==='send') await send(op==='send'?draft.trim():'')
     else if (op==='recap') await recap()
     else if (op==='illustrate') picture=await illustrate()
+    else if (op==='manualImage') picture=await illustrate($('#description').value.trim())
     else if (op==='export') {
       await api('export',{library:db})
       notify('Bibliothèque exportée, sans la clé API.')
@@ -509,6 +536,8 @@ async function action(command) {
       const reason=({book:'Le modèle n’a pas fourni un livre complet.',people:'Les fiches de personnages sont incomplètes ou en double.',
         length:'La réponse a atteint la limite de génération du modèle.'})[problem.message] || message
       failedBook={message:reason,raw:bookReply}
+    } else if (op==='illustrate' && ['directorLength','directorFormat'].includes(problem.message) && !$('#logs').open) {
+      directionFailure=message
     } else if (page==='chat') error=message
     else if (message) notify(message)
   } finally {
@@ -520,6 +549,7 @@ async function action(command) {
     if (page==='chat') {
       render()
       if (replacement) showAlternative(replacement)
+      if (directionFailure) manualImage(directionFailure)
       if (picture) {
         const image=app.querySelector(`[data-act="zoom:${picture}"]`)
         image?.scrollIntoView({block:'center'})
@@ -539,7 +569,7 @@ document.addEventListener('change',({target})=>{
 })
 document.addEventListener('submit', event=>{
   event.preventDefault()
-  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
+  const op={author:'write',manualImage:'manualImage',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
   if (op) action(op)
 })
 document.addEventListener('input', ({target})=>{

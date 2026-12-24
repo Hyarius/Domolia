@@ -270,3 +270,27 @@ test('visual continuity uses earlier references only, scoped to this playthrough
   picture.identities[0].look='x'.repeat(161)
   assert.throws(()=>validate({...initial(),runs:[run]}))
 })
+
+test('director has a separate completion budget at all reading speeds',()=>{
+  const run=start(), selected=engine.last(run), anchor=selected.lines[1].id
+  for (const pace of engine.rhythms.keys()) {
+    run.pace=pace
+    const director=engine.directorRequest(run,selected,anchor,'deepseek')
+    assert.equal(director.max_tokens,4096)
+    assert.equal(director.model,'deepseek')
+    assert.equal(body(director).focus.text,'Bonjour.')
+  }
+  assert.throws(()=>engine.illustrationPlan('{"prompt":"partial', 'chroma',false),/format/)
+  assert.throws(()=>engine.illustrationPlan('{"prompt":"  "}', 'chroma',false),/format/)
+})
+
+test('long complete art direction is bounded at the image boundary with intact Unicode',()=>{
+  const raw=JSON.stringify({shot:'Wide shot.',prompt:'A train crosses the bridge. '+'🌉'.repeat(1600)})
+  const payload=engine.pictureRequest(raw,'chroma',false)
+  assert.equal([...payload.prompt].length,1500)
+  assert.equal(payload.prompt.isWellFormed(),true)
+  assert.match(payload.prompt,/fully clothed.*Wide shot.*train crosses the bridge/)
+  assert.equal(payload.n,1)
+  assert.equal(payload.model,'chroma')
+  assert.equal(payload.max_tokens,undefined)
+})

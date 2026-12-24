@@ -43,7 +43,7 @@ export function compose(data, model, adult, art) {
   const style = visualStyle(art)
   const shot = typeof data.shot === 'string' && data.shot.length <= 200 ? data.shot.trim() : ''
   const identities = validIdentities(data.identities) ? data.identities.map(({name,look})=>({name,look})) : []
-  if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 1250) throw new Error('format')
+  if (typeof data.prompt !== 'string' || !data.prompt.trim()) throw new Error('format')
   const safety = adult ? 'Consenting fictional adults 18+ only. No photorealistic nudity.' : 'General audience, fully clothed.'
   const prefix = [style, safety, 'One square frame, no text or watermark.', shot].filter(Boolean).join(' ')
   // The prompt already binds each visible person's traits to their position and action.

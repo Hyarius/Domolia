@@ -16,7 +16,9 @@ const steps={cancel:'Appel interrompu',dns:'Nom du serveur introuvable',connect:
   people:'Fiches des personnages invalides',format:'Réponse illisible',length:'Limite de texte atteinte',
   upstream:'Erreur signalée par le fournisseur',incomplete:'Flux interrompu avant sa fin',http401:'Clé refusée',
   http402:'Crédits insuffisants',http429:'Trop de requêtes',storage:'Échec du stockage local'}
-const label=r=>steps[r.error]||r.error
+const label=r=>r.kind==='director' && r.error==='length'
+  ? 'Description interrompue avant l’appel au modèle d’image'
+  : steps[r.error]||r.error
 function tick() {
   const active=logger.records.find(running)
   for(const node of document.querySelectorAll('[data-live-trace]')) {
