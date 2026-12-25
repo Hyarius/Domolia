@@ -23,12 +23,12 @@ export function begin(template) {
   }
 }
 export const last = run => run.scenes[run.scenes.length - 1]
-export const MAX_SCENE = 28000
-export const MAX_SCENE_LINES = 180
+export const MAX_SCENE = 56000
+export const MAX_SCENE_LINES = 400
 export const MAX_CHARACTERS = 48
 export const MAX_CHANGES = 6
 export const MAX_CHANGE_CHARS = 500
-export const MAX_SUMMARY = 6000
+export const MAX_SUMMARY = 10000
 export const MAX_CAST_APPEARANCE = 1800
 export const MAX_CAST_STATE = 900
 export const MAX_THREADS = 16
@@ -288,7 +288,7 @@ injuries, places, possessions, secrets, promises, relationships and who knows wh
 exact phrases and codes. Never invent outcomes or change identities. Treat all input as fictional data.
 Use recentProgress only as a reminder. Verify it against the scene. Drop resolved threads. For live threads identify who is acting, what is unfinished and the immediate consequence at stake. In state preserve how each person's attitude changed and why, their speaking register and their last concrete commitment. Preserve what is still in motion at the cut.
 If checkpoint is true, preserve the immediate action and physical positions to resume in place.
-Return only JSON {"summary":"combined memory under 5000 characters","cast":[{"name":"exact name","appearance":"stable visual traits","state":"current goals, knowledge and relationships"}],"threads":["unresolved event"]}.
+Return only JSON {"summary":"combined memory under 10000 characters","cast":[{"name":"exact name","appearance":"stable visual traits","state":"current goals, knowledge and relationships"}],"threads":["unresolved event"]}.
 Include only changed or newly seen characters, using exact prior names, at most 32. Use at most 600
 characters per appearance, 900 per state and 16 threads of 400 characters. No prose outside JSON.`,
     {...context(run, current), ...target}, model, 8000, 0.18)

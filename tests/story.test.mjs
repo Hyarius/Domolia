@@ -74,7 +74,7 @@ test('image composition includes the anchored scene only and respects visual ove
 test('context growth triggers a checkpoint without forcing a location change',()=>{
   const r=start()
   const lines=Array(5).fill({speaker:'Alma',text:'a'.repeat(2900)})
-  for(let i=0;i<2;i++)engine.applyTurn(r,'',{...beat,endScene:false,lines})
+  for(let i=0;i<4;i++)engine.applyTurn(r,'',{...beat,endScene:false,lines})
   assert.ok(r.pending)
   assert.equal(body(engine.recapRequest(r,'model')).checkpoint,true)
   assert.equal(engine.last(r).title,engine.last(r).next)
@@ -112,11 +112,11 @@ test('expanded book, turn and memory limits survive round-trips and validation',
   assert.equal(turn.change.length,500)
   assert.throws(()=>engine.readTurn(JSON.stringify({...beat,lines:[{speaker:'Alma',text:'x'.repeat(4001)}]})))
   engine.applyTurn(run,'',turn)
-  const large={summary:'m'.repeat(6000),
+  const large={summary:'m'.repeat(10000),
     cast:Array.from({length:32},(_,i)=>({name:'P'+i,appearance:'a'.repeat(600),state:'s'.repeat(900)})),
     threads:Array.from({length:16},(_,i)=>'t'.repeat(398)+String(i).padStart(2,'0'))}
   engine.finishScene(run,JSON.stringify(large))
-  assert.equal(engine.last(run).memory.summary.length,6000)
+  assert.equal(engine.last(run).memory.summary.length,10000)
   assert.equal(engine.last(run).memory.threads.length,16)
   assert.doesNotThrow(()=>validate(JSON.parse(JSON.stringify({...initial(),templates:[loaded],runs:[run]}))))
 })
@@ -235,7 +235,7 @@ test('Continue follows through, direct input takes priority, and changes stay bo
 
 test('technical cuts carry the immediate action, real scene breaks start from the recap',()=>{
   const run=start()
-  const lines=Array(8).fill({speaker:'Narrateur',text:'a'.repeat(3800)})
+  const lines=Array(15).fill({speaker:'Narrateur',text:'a'.repeat(3800)})
   engine.applyTurn(run,'',{...beat,lines,endScene:false,change:'Porte ouverte.'})
   engine.finishScene(run,JSON.stringify(memory))
   const request=()=>body(engine.narratorRequest(run,'','test'))
@@ -400,7 +400,7 @@ test('old pending and summarized saves accept a direct reply with the last excha
 test('a technical boundary wins over an end flag and can be skipped without erasing any transcript',()=>{
   const run=start()
   assert.throws(()=>engine.skipCheckpoint(run),/state/)
-  const lines=Array(8).fill({speaker:'Alma',text:'a'.repeat(3800)})
+  const lines=Array(15).fill({speaker:'Alma',text:'a'.repeat(3800)})
   engine.applyTurn(run,'',{...beat,lines})
   assert.equal(run.pending,true)
   const previous=structuredClone(engine.last(run))
