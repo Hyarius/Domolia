@@ -259,19 +259,48 @@ test('visual continuity uses earlier references only, scoped to this playthrough
   const picture={anchor:first.lines[1].id,file:engine.newId()+'.png',...plan.reference}
   first.pictures.push(picture)
   const query=(scene,i)=>body(engine.directorRequest(run,scene,scene.lines[i].id,'test'))
-  assert.deepEqual(query(first,0).identities,[])
-  assert.deepEqual(query(first,1).recentFraming,['Close up'])
+  assert.deepEqual(query(first,0).earlierReferences,[])
+  assert.deepEqual(query(first,1).avoidFraming,['Close up'])
   engine.applyTurn(run,'',beat)
   engine.finishScene(run,JSON.stringify(memory))
   engine.applyTurn(run,'',{...beat,endScene:false})
   const next=engine.last(run)
-  assert.deepEqual(query(next,0).identities,[{name:'Alma',look:'Grey curls'}])
-  assert.deepEqual(query(next,0).recentFraming,[])
-  next.pictures.push({...picture,anchor:next.lines[0].id,identities:[{name:'Alma',look:'Future haircut'}]})
+  assert.deepEqual(query(next,0).earlierReferences,[{name:'Alma',traits:'Grey curls'}])
+  assert.deepEqual(query(next,0).avoidFraming,[])
+  next.pictures.push({...picture,anchor:next.lines[0].id,identities:[{name:'Alma',look:'Future haircut, wearing a purple coat'}]})
   assert.ok(!JSON.stringify(query(first,1)).includes('Future haircut'))
+  const later=query(next,0)
+  assert.deepEqual(later.earlierReferences.find(p=>p.name==='Alma'),{name:'Alma',traits:'Future haircut'})
+  assert.ok(later.avoidFraming.includes('Close up'))
   assert.doesNotThrow(()=>validate({...initial(),runs:[run]}))
   picture.identities[0].look='x'.repeat(161)
   assert.throws(()=>validate({...initial(),runs:[run]}))
+})
+
+test('earlier outfits cannot leak into a later focus line and placeholder schema text is rejected',()=>{
+  const run=start(), selected=engine.last(run)
+  selected.lines=[
+    ...selected.lines,
+    {id:'focus',role:'story',speaker:'Narrateur',text:'Elea ouvre son manteau, rien dessous, elle pose les mains sur le mur.'}
+  ]
+  selected.pictures.push({anchor:selected.lines[0].id,file:'old.png',
+    shot:'close-up through fisheye lens, judas view',
+    identities:[{name:'Elea',look:'short red wolfcut, petite build, wet hair, wearing only a long black coat fully buttoned'}]})
+  const request=engine.directorRequest(run,selected,'focus','writer')
+  const input=body(request)
+  assert.deepEqual(input.earlierReferences,[{name:'Elea',traits:'short red wolfcut, petite build, wet hair'}])
+  assert.deepEqual(input.avoidFraming,['close-up through fisheye lens, judas view'])
+  assert.equal(Object.keys(input).at(-1),'focus')
+  assert.equal(input.focus.text,selected.lines.at(-1).text)
+  assert.match(request.messages[0].content,/NEVER copy them into the current picture/)
+  assert.match(request.messages[0].content,/Do not reuse them/)
+  assert.throws(()=>engine.illustrationPlan(JSON.stringify({prompt:'name each subject, action, pose, current clothing and setting',
+    shot:'close-up',identities:[{name:'Elea',look:'wearing only a long black coat'}]}),'writer',true),/format/)
+  const plan=engine.illustrationPlan(JSON.stringify({prompt:'Elea stands naked under an open coat, hands on the wall.',
+    shot:'Low angle.',identities:[{name:'Elea',look:'short red wolfcut, wearing only a long black coat fully buttoned'}]}),'writer',true,undefined,run,selected)
+  assert.equal(plan.reference.identities[0].look,'short red wolfcut')
+  assert.equal(plan.reference.details,'Elea — short red wolfcut')
+  assert.doesNotMatch(plan.payload.prompt,/buttoned|judas/i)
 })
 
 test('director has a separate completion budget at all reading speeds',()=>{

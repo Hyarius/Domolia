@@ -61,7 +61,7 @@ async function test(){
                 usage:{completion_tokens:body.max_tokens}}}))
               return reply(null,'length')
             }
-            if(system.includes('art director'))return reply({text:'{"shot":"Low angle.","prompt":"A passenger.","continuity":"Blue ticket in the left hand.","identities":[{"name":"Alma","look":"Green coat"}]}'})
+            if(system.includes('art director'))return reply({text:'{"shot":"Low angle.","prompt":"A passenger.","continuity":"Blue ticket in the left hand.","identities":[{"name":"Alma","look":"Green eyes, long coat"}]}'})
             if(system.includes('maintain the memory') && window.failSummary) {
               window.failSummary=false
               return reply(null,'network')
@@ -450,7 +450,7 @@ async function test(){
     assert.match(await p.locator('#manualImage .passage').textContent(),/oublié ton billet/)
     assert.doesNotMatch(await p.locator('#manualImage .passage').textContent(),/Je déplie/)
     await p.locator('#manualImage .passage summary').click()
-    assert.match(await p.locator('#imageDetails').inputValue(),/Alma — Green coat/)
+    assert.match(await p.locator('#imageDetails').inputValue(),/Alma — Green eyes/)
     await p.locator('#imageDetails').fill('Red suitcase, left of the bench.')
     await p.locator('#imageShot').fill('Wide shot.')
     await p.locator('#description').fill('A blue ticket. <img src=x>')
@@ -459,7 +459,7 @@ async function test(){
     const approved=await raw('#imagePreview')
     assert.match(approved.prompt,/Wide shot\. A blue ticket in the hand/)
     assert.match(approved.prompt,/Red suitcase, left of the bench/)
-    assert.doesNotMatch(approved.prompt,/Green coat|Blue ticket in the left hand|oublié ton billet/)
+    assert.doesNotMatch(approved.prompt,/Green eyes|long coat|Blue ticket in the left hand|oublié ton billet/)
     await p.locator('#description').blur()
     assert.ok(await p.locator('#manualImage button[type=submit]').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
     await shot('16-prompt-review')

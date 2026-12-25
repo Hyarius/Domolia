@@ -16,6 +16,16 @@ export function visualStyle(art=defaultArt) {
   return [styles[art.preset][1], art.details.trim()].filter(Boolean).join('. ')
 }
 
+const clean=value=>typeof value==='string'?value.trim():''
+const key=value=>clean(value).normalize('NFC').toLocaleLowerCase('fr')
+
+// A look describes stable physical traits. Drop garment and undress clauses so an
+// earlier picture's outfit can never overwrite the focus line's current clothing.
+const outfitClause = /\b(?:dressed|undressed|undressing|clothed|unclothed|naked|nude|topless|bottomless|shirtless|pantless|braless|nudity|nu|nue|nus|nues|wearing\s+nothing|nothing\s+(?:under|underneath|below)|rien\s+dessous|sans\s+rien|clothing|clothes|outfit|costume|uniform|attire|coat|jacket|blazer|cardigan|sweater|jumper|hoodie|sweatshirt|shirt|blouse|t-?shirt|dress|gown|skirt|kilt|suit|tuxedo|trousers|pants|jeans|shorts|leggings|tights|stockings|socks|shoes|boots|heels|sandals|sneakers|slippers|underwear|lingerie|bra|panties|knickers|briefs|boxers|thong|corset|negligee|pyjamas|pajamas|robe|bathrobe|apron|poncho|cape|cloak|scarf|gloves|hat|cap|helmet|belt|swimwear|swimsuit|bikini|porter|portant|porte\s+(?:un|une|des|le|la|les|son|sa|ses)|vêtu|vêtue|habillé|habillée|déshabillé|déshabillée|nudité|vêtements?|tenue|manteau|veste|blouson|gilet|pull|sweat|chemise|blouse|débardeur|jupe|tailleur|pantalon|collants?|chaussettes|chaussures|bottes|talons|sandales|baskets|pantoufles|soutien-gorge|culotte|slip|nuisette|pyjama|peignoir|tablier|écharpe|gants|chapeau|casquette|ceinture|cravate|maillot|lingerie)\b/i
+export function stableTraits(value) {
+  return clean(value).split(/\s*[,;\n]\s*/).filter(part => part && !outfitClause.test(part)).join(', ')
+}
+
 // Preserve visual references, never the transcripts or private thoughts of other scenes.
 export function references(run, selected, anchor) {
   const identities = new Map()
@@ -25,27 +35,36 @@ export function references(run, selected, anchor) {
       if (scene === selected && scene.lines.findIndex(l=>l.id===picture.anchor) > anchor) continue
       if (scene === selected && picture.shot) shots.push(picture.shot)
       for (const {name,look} of picture.identities ?? []) {
-        const key = name.normalize('NFC').toLocaleLowerCase('fr')
-        identities.delete(key)
-        identities.set(key, {name,look})
+        const traits = stableTraits(look)
+        if (!traits) continue
+        const id = key(name)
+        identities.delete(id)
+        identities.set(id, {name, traits})
       }
     }
     if (scene === selected) break
   }
-  return {identities:[...identities.values()].slice(-12), recentFraming:shots.slice(-2)}
+  return {earlierReferences:[...identities.values()].slice(-12), avoidFraming:shots.slice(-2)}
 }
 
 export const validIdentities = list => Array.isArray(list) && list.length <= 4 && list.every(p =>
   typeof p?.name === 'string' && p.name.trim() && p.name.length <= 60 &&
-  typeof p.look === 'string' && p.look.trim() && p.look.length <= 160)
+  typeof p?.look === 'string' && p.look.trim() && p.look.length <= 160)
+
+const DIRECTOR_PLACEHOLDERS = new Set([
+  'name each subject, action, pose, current clothing and setting',
+  'visible subject and gesture first, then surroundings and light, under 680 characters'
+])
+export const placeholderPrompt = value => {
+  const text = clean(value).replace(/^<|>$/g, '').trim()
+  return DIRECTOR_PLACEHOLDERS.has(text.toLowerCase())
+}
 
 export function adultDrawing(adult, art=defaultArt) {
   return adult && ['ink','watercolor','anime','manga','painting'].includes(art.preset)
 }
 
 export const IMAGE_LIMIT=1500
-const clean=value=>typeof value==='string'?value.trim():''
-const key=value=>clean(value).normalize('NFC').toLocaleLowerCase('fr')
 
 // Resolve each portrait once. A condensed recap must not overwrite reader-authored traits.
 export function portraitsFor(run,scene) {
@@ -73,7 +92,7 @@ export function directedDetails(data, portraits) {
     if (!id || id.length>60 || seen.has(id) || seen.size>=4) continue
     seen.add(id)
     const source=known.get(id)
-    const look=source?.appearance || clean(person.look)
+    const look=source?.appearance || stableTraits(person.look)
     if (!look || (look.length>=16 && key(data.prompt).includes(key(look)))) continue
     details.push((source?.name || clean(person.name))+' — '+look)
   }
@@ -93,9 +112,10 @@ export function remainingSpace(adult,art) {
 
 export function compose(data, model, adult, art) {
   const shot=clean(data.shot), description=clean(data.prompt), details=clean(data.details)
-  if (!description) throw new Error('format')
+  if (!description || placeholderPrompt(description)) throw new Error('format')
   const identities=(Array.isArray(data.identities)?data.identities:[])
-    .filter(p=>validIdentities([p])).slice(0,4).map(({name,look})=>({name,look}))
+    .filter(p=>validIdentities([p])).slice(0,4)
+    .map(({name,look})=>({name,look:stableTraits(look)})).filter(p=>p.look)
   const scene=[shot,description].filter(Boolean).join(' ')
   const prompt=[imagePrefix(adult,art)+' '+scene,details].filter(Boolean).join('\n')
   const length=[...prompt].length
