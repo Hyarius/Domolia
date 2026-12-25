@@ -16,6 +16,16 @@ export function visualStyle(art=defaultArt) {
   return [styles[art.preset][1], art.details.trim()].filter(Boolean).join('. ')
 }
 
+const clean=value=>typeof value==='string'?value.trim():''
+const key=value=>clean(value).normalize('NFC').toLocaleLowerCase('fr')
+
+// A look describes stable physical traits. Drop garment and undress clauses so an
+// earlier picture's outfit can never overwrite the focus line's current clothing.
+const outfitClause = /\b(?:dressed|undressed|undressing|clothed|unclothed|naked|nude|topless|bottomless|shirtless|pantless|braless|nudity|nu|nue|nus|nues|wearing\s+nothing|nothing\s+(?:under|underneath|below)|rien\s+dessous|sans\s+rien|clothing|clothes|outfit|costume|uniform|attire|coat|jacket|blazer|cardigan|sweater|jumper|hoodie|sweatshirt|shirt|blouse|t-?shirt|dress|gown|skirt|kilt|suit|tuxedo|trousers|pants|jeans|shorts|leggings|tights|stockings|socks|shoes|boots|heels|sandals|sneakers|slippers|underwear|lingerie|bra|panties|knickers|briefs|boxers|thong|corset|negligee|pyjamas|pajamas|robe|bathrobe|apron|poncho|cape|cloak|scarf|gloves|hat|cap|helmet|belt|swimwear|swimsuit|bikini|porter|portant|porte\s+(?:un|une|des|le|la|les|son|sa|ses)|vêtu|vêtue|habillé|habillée|déshabillé|déshabillée|nudité|vêtements?|tenue|manteau|veste|blouson|gilet|pull|sweat|chemise|blouse|débardeur|jupe|tailleur|pantalon|collants?|chaussettes|chaussures|bottes|talons|sandales|baskets|pantoufles|soutien-gorge|culotte|slip|nuisette|pyjama|peignoir|tablier|écharpe|gants|chapeau|casquette|ceinture|cravate|maillot|lingerie)\b/i
+export function stableTraits(value) {
+  return clean(value).split(/\s*[,;\n]\s*/).filter(part => part && !outfitClause.test(part)).join(', ')
+}
+
 // Preserve visual references, never the transcripts or private thoughts of other scenes.
 export function references(run, selected, anchor) {
   const identities = new Map()
@@ -25,29 +35,92 @@ export function references(run, selected, anchor) {
       if (scene === selected && scene.lines.findIndex(l=>l.id===picture.anchor) > anchor) continue
       if (scene === selected && picture.shot) shots.push(picture.shot)
       for (const {name,look} of picture.identities ?? []) {
-        const key = name.normalize('NFC').toLocaleLowerCase('fr')
-        identities.delete(key)
-        identities.set(key, {name,look})
+        const traits = stableTraits(look)
+        if (!traits) continue
+        const id = key(name)
+        identities.delete(id)
+        identities.set(id, {name, traits})
       }
     }
     if (scene === selected) break
   }
-  return {identities:[...identities.values()].slice(-12), recentFraming:shots.slice(-2)}
+  return {earlierReferences:[...identities.values()].slice(-24), avoidFraming:shots.slice(-4)}
 }
 
 export const validIdentities = list => Array.isArray(list) && list.length <= 4 && list.every(p =>
   typeof p?.name === 'string' && p.name.trim() && p.name.length <= 60 &&
-  typeof p.look === 'string' && p.look.trim() && p.look.length <= 160)
+  typeof p?.look === 'string' && p.look.trim() && p.look.length <= 160)
+
+const DIRECTOR_PLACEHOLDERS = new Set([
+  'name each subject, action, pose, current clothing and setting',
+  'visible subject and gesture first, then surroundings and light, under 680 characters'
+])
+export const placeholderPrompt = value => {
+  const text = clean(value).replace(/^<|>$/g, '').trim()
+  return DIRECTOR_PLACEHOLDERS.has(text.toLowerCase())
+}
+
+export function adultDrawing(adult, art=defaultArt) {
+  return adult && ['ink','watercolor','anime','manga','painting'].includes(art.preset)
+}
+
+export const IMAGE_LIMIT=1500
+
+// Resolve each portrait once. A condensed recap must not overwrite reader-authored traits.
+export function portraitsFor(run,scene) {
+  const seen=new Set()
+  function take(list) {
+    const result=[]
+    for (const {name,appearance} of list) {
+      if (!clean(appearance) || seen.has(key(name))) continue
+      seen.add(key(name))
+      result.push({name,appearance:clean(appearance)})
+    }
+    return result
+  }
+  return {appearanceOverrides:take(run.profiles),portraits:take(run.spec.people || []),appearance:take(scene.memory.cast)}
+}
+
+// A profile describes a possible subject, not a reason to put someone in the frame.
+// Bind only identities explicitly selected by the director. Never append story prose.
+export function directedDetails(data, portraits) {
+  const known=new Map(Object.values(portraits).flat().map(p=>[key(p.name),p]))
+  const details=[clean(data.continuity)]
+  const seen=new Set()
+  for (const person of Array.isArray(data.identities)?data.identities:[]) {
+    const id=key(person?.name)
+    if (!id || id.length>60 || seen.has(id) || seen.size>=4) continue
+    seen.add(id)
+    const source=known.get(id)
+    const look=source?.appearance || stableTraits(person.look)
+    if (!look || (look.length>=16 && key(data.prompt).includes(key(look)))) continue
+    details.push((source?.name || clean(person.name))+' — '+look)
+  }
+  return details.filter(Boolean).join('\n')
+}
+
+function imagePrefix(adult,art) {
+  const safety = !adult ? 'General audience, fully clothed.' : adultDrawing(adult,art)
+    ? 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Keep the stated clothing and natural pose.'
+    : 'Consenting fictional adults 18+ only. No photorealistic nudity.'
+  return [visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
+}
+
+export function remainingSpace(adult,art) {
+  return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-1
+}
 
 export function compose(data, model, adult, art) {
-  const style = visualStyle(art)
-  const shot = typeof data.shot === 'string' && data.shot.length <= 200 ? data.shot.trim() : ''
-  const identities = validIdentities(data.identities) ? data.identities.map(({name,look})=>({name,look})) : []
-  if (typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 1250) throw new Error('format')
-  const safety = adult ? 'Consenting fictional adults 18+ only. No photorealistic nudity.' : 'General audience, fully clothed.'
-  const prefix = [style, safety, 'One square frame, no text or watermark.', shot].filter(Boolean).join(' ')
-  // The prompt already binds each visible person's traits to their position and action.
-  // Keep the entire chosen style and the focal action even on providers limited to 1500 characters.
-  const prompt = [...(prefix+' '+data.prompt.trim())].slice(0,1500).join('')
-  return {payload:{model, n:1, size:'1024x1024', response_format:'b64_json', prompt}, reference:{shot,identities}}
+  const shot=clean(data.shot), description=clean(data.prompt), details=clean(data.details)
+  if (!description || placeholderPrompt(description)) throw new Error('format')
+  const identities=(Array.isArray(data.identities)?data.identities:[])
+    .filter(p=>validIdentities([p])).slice(0,4)
+    .map(({name,look})=>({name,look:stableTraits(look)})).filter(p=>p.look)
+  const scene=[shot,description].filter(Boolean).join(' ')
+  const prompt=[imagePrefix(adult,art)+' '+scene,details].filter(Boolean).join('\n')
+  const length=[...prompt].length
+  const overflow=Math.max(0,length-IMAGE_LIMIT)
+  // Preserve the full draft for editing. A shortened payload must never be sent.
+  const payload=overflow?null:{model,n:1,size:'1024x1024',response_format:'b64_json',prompt}
+  return {payload,reference:{shot,identities,description,details},overflow,length}
 }

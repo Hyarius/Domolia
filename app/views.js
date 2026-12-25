@@ -1,6 +1,6 @@
 import { defaultArt, styles } from './art.js'
 import { e, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
-import { rhythms, models, inputModes } from './story.js'
+import { rhythms, models, inputModes, replyIndex } from './story.js'
 
 function row(spec, action, detail, extra='') {
   return `<article class="entry"><button class="select" data-act="${action}">
@@ -90,6 +90,7 @@ export function settings(db, saved, status, back, catalog={}) {
       <p class="hint">Clé chiffrée sur cet appareil. La vérification consulte ton solde. Les scènes et les consignes utiles sont envoyées à OpenUncensored lors des générations payantes.</p>
     </section>
     ${button('logs','Journal IA','list','secondary')}
+    ${button('requests','Requêtes IA','pages','secondary')}
     <details class="panel"><summary>Modèles d’IA</summary><form id="models" class="stack">
       ${picker('text','Narration et résumés',db.models.text,catalog.text)}
       ${picker('image','Illustrations',db.models.image,catalog.image)}
@@ -117,7 +118,7 @@ export function settings(db, saved, status, back, catalog={}) {
 export const inputHints={auto:'Parler ou agir…',speech:'Tes paroles exactes…',action:'Décris ton geste…'}
 export function chat(run, index, draft, working, error, saved, mode='auto') {
   const s = run.scenes[index]
-  const history = index < run.scenes.length-1
+  const history = index < replyIndex(run)
   const empty = !s.lines.length
   const busy = working ? `<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>${e(working)} · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>` : ''
   const warning = error ? `<div class="problem" role="alert">${e(error)}${control('dismiss','close','Fermer','plain')}</div>`:''
@@ -126,7 +127,7 @@ export function chat(run, index, draft, working, error, saved, mode='auto') {
       ${Object.entries(inputModes).map(([id,label])=>`<button type="button" data-act="mode:${id}" aria-pressed="${id===mode}">${label}</button>`).join('')}
     </div>
     <div class="compose">
-    <textarea id="draft" rows="1" maxlength="2400" aria-label="Ma réponse" placeholder="${inputHints[mode]}">${e(draft)}</textarea>
+    <textarea id="draft" rows="1" maxlength="4000" aria-label="Ma réponse" placeholder="${inputHints[mode]}">${e(draft)}</textarea>
     <button class="sendButton" type="submit" aria-label="${draft.trim()?'Envoyer':'Continuer'}">${draft.trim()?icon('send'):'Continuer '+icon('next')}</button>
   </div></form>`
   return `<header class="reader">${control('home','back','Retour aux histoires','plain')}
@@ -139,11 +140,10 @@ export function chat(run, index, draft, working, error, saved, mode='auto') {
       ${!empty && !working && !history && index===0 && s.lines.length<=3 ? '<p class="gesture">Appui long sur une bulle pour voir la fiche ou illustrer la scène.</p>':''}
     </div></div><footer>${warning}${busy || (history ? button('scene:'+(index+1),'Scène suivante','arrow') :
       !saved ? button('connect','Connecter OpenUncensored','key') :
-      run.pending ? button('recap','Reprendre le résumé','retry') :
-      empty ? button('continue',index?'Ouvrir la scène':'Lancer la narration','sparkle') : composer)}</footer>`
+      (run.pending ? '<p class="hint">Scène longue · Un résumé payant précédera le prochain envoi. Options dans « Scènes et mémoire ».</p>' : '')+composer)}</footer>`
 }
 
-export function journal(run, index) {
+export function journal(run, index, saved=false) {
   const current = run.scenes[index]
   const m = current.memory
   return `<div class="stack"><h2>Scènes</h2>
@@ -151,6 +151,9 @@ export function journal(run, index) {
     <p class="hint">${run.spec.adult?'Fiction adulte · 18+':'Tout public'} · Ajuste ton idée, ton rôle et les consignes pour la suite.</p>
     <div class="sceneList">${run.scenes.map((s,i) =>
       `<button data-act="scene:${i}" class="${i===index?'here':''}"><span>${i+1}</span>${e(s.title)}${icon('right')}</button>`).join('')}</div>
+    ${index===run.scenes.length-1 && current.lines.length && saved ?
+      (run.pending ? button('skipSummary','Continuer sans résumé','arrow','secondary') :
+        button('endScene','Terminer la scène','next','secondary')) : ''}
     <h2>Mémoire en début de scène</h2>
     <p class="memory">${e(m.summary||run.spec.premise)}</p>
     ${run.spec.hero?`<section><h3>Mon personnage</h3><p>${e(run.spec.hero)}</p></section>`:''}
@@ -160,7 +163,7 @@ export function journal(run, index) {
       ${m.cast.map(c=>`<p><b>${e(c.name)}</b> · ${e(c.appearance)} ${e(c.state)}</p>`).join('')}</section>`:''}
     ${run.profiles.length?`<section><h3>Mes fiches prioritaires</h3>${run.profiles.map(c=>`<p><b>${e(c.name)}</b> · ${e([c.appearance,c.personality,c.history,c.voice].filter(Boolean).join(' · '))}</p>`).join('')}</section>`:''}
     ${m.threads.length?`<section><h3>Fils à suivre</h3>${m.threads.map(t=>`<p>${e(t)}</p>`).join('')}</section>`:''}
-    ${field('notes','Faits à toujours retenir',run.notes,1800,3,'Ces précisions accompagneront chaque nouveau tour.')}
+    ${field('notes','Faits à toujours retenir',run.notes,4000,3,'Ces précisions accompagneront chaque nouveau tour.')}
     ${button('pin','Enregistrer les faits','check')}
   </div>`
 }
