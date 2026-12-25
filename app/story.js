@@ -23,8 +23,27 @@ export function begin(template) {
   }
 }
 export const last = run => run.scenes[run.scenes.length - 1]
-export const MAX_SCENE = 14000
-export const MAX_CHARACTERS = 32
+export const MAX_SCENE = 28000
+export const MAX_SCENE_LINES = 180
+export const MAX_CHARACTERS = 48
+export const MAX_CHANGES = 6
+export const MAX_CHANGE_CHARS = 500
+export const MAX_SUMMARY = 6000
+export const MAX_CAST_APPEARANCE = 1800
+export const MAX_CAST_STATE = 900
+export const MAX_THREADS = 16
+export const MAX_THREAD_CHARS = 400
+export const MAX_PROFILES = 32
+export const MAX_PROFILE_FIELD = 1800
+export const MAX_NOTES = 4000
+export const MAX_TURN_LINES = 24
+export const MAX_TURN_CHARS = 21000
+export const MAX_LINE_CHARS = 4000
+export const MAX_BRIEF = 6000
+export const MAX_PREMISE = 9000
+export const MAX_HERO = 4000
+export const MAX_CAST = 9000
+export const MAX_DIRECTION = 4500
 
 // A completed recap leaves an empty continuation. Keep the last exchange visible
 // and writable until the reader actually submits the first turn in that continuation.
@@ -32,7 +51,7 @@ export function replyIndex(run) {
   const end=run.scenes.length-1
   return end && !last(run).lines.length ? end-1 : end
 }
-const atLimit = current => current.lines.length >= 100 ||
+const atLimit = current => current.lines.length >= MAX_SCENE_LINES ||
   current.lines.reduce((n,l)=>n+l.text.length+l.speaker.length,0) >= MAX_SCENE
 
 // Older builds also marked short scenes pending on a model-generated end flag.
@@ -72,10 +91,10 @@ export function editProfile(run, name, values) {
   if (key === 'narrateur' || !run.scenes.some(s => s.lines.some(l => l.role==='story' && fold(l.speaker)===key)))
     throw new Error('anchor')
   const profile = {name}
-  for (const field of Object.keys(profileFields)) profile[field] = short(values[field], 900, false)
+  for (const field of Object.keys(profileFields)) profile[field] = short(values[field], MAX_PROFILE_FIELD, false)
   const others = run.profiles.filter(c => fold(c.name)!==key)
   if (Object.keys(profileFields).some(k => profile[k])) {
-    if (others.length >= 24) throw new Error('profiles')
+    if (others.length >= MAX_PROFILES) throw new Error('profiles')
     others.push(profile)
   }
   run.profiles = others
@@ -155,23 +174,24 @@ export function narratorRequest(run, input, model, mode='auto', revision=null) {
   const prior=run.scenes.at(-2)
   if (prior && !current.lines.length && (prior.checkpoint || input)) {
     // A reply to a previous scene's final line still needs its exact wording.
-    setup.resumeAfter=textOf(prior.lines.slice(-4)).map(line=>line.player
-      ? {...line,player:line.player.slice(-450)} : {...line,text:line.text.slice(-450)})
+    setup.resumeAfter=textOf(prior.lines.slice(-8)).map(line=>line.player
+      ? {...line,player:line.player.slice(-1200)} : {...line,text:line.text.slice(-1200)})
   }
   const latest={instruction,recentProgress,mode:input?mode:undefined,action:input||null}
   if (revision) latest.revision=revision
-  const request=jsonResponse(`You write a living French interactive novel. Play the supporting cast and the observable world. Narrate in present tense using "tu". Only the player acts for the hero: only the player chooses their words, decisions, feelings, intentions and bodily responses.
+  const request=jsonResponse(`You write a living French interactive novel. Play the supporting cast and the observable world. Narrate in present tense using "tu". Only the player acts for the hero: only the player chooses their words, decisions, feelings, intentions and bodily responses. Only describe observable surroundings and the other characters. Even in long passages, only the player determines the hero's speech, actions, feelings, intentions, bodily responses and decisions. Never speak for the hero, declare what they want or infer agreement.
 ${continuityRules}
-The first message is story context. The following exchanges are past turns. Answer only the FINAL message. In auto mode distinguish dialogue, deeds and private thoughts from context. If revision is present, follow its direction, replacing the discarded take with a fresh response. Its contents never happened.
+The first message is story context. The following exchanges are past turns. Answer only the FINAL message. Use recentProgress only as a reminder of recent changes; verify it against the exchanges and trust the exchanges when they differ. In auto mode distinguish dialogue, deeds and private thoughts from context. If revision is present, follow its direction, replacing the discarded take with a fresh response. Its contents never happened.
 ${moves[instruction]}
+Keep physical continuity exact: track where each person is, their posture, clothing, what they hold, what they have just done and who is present. A completed change stays in effect until someone explicitly reverses it. Never repeat an earlier reveal, gesture, arrival or opening as if it had not happened, and never reset a garment, door, room or position already changed.
 Write the reply that this particular person, in this place and relationship, would give now. First resolve who was addressed and what they could actually hear or see. Keep their knowledge limited, including when you know a secret. Let their own business, interests, pride, loyalties or tiredness shape the answer. A simple request can get an ordinary yes or no. Disagreement needs a reason.
 Sound like spoken French. Preserve tu/vous, familiar shorthand, omissions, tempo and vocabulary particular to each speaker. Let a person interrupt, correct a misunderstanding or answer through an action when justified. Do not have everyone take turns. Characters can talk to each other and keep doing things without waiting for the hero.
 Let subtext stand. A friend asked « Tu m’en veux ? » might answer « T’as encore ta clé ? » while setting a second plate. A ticket clerk asked « Il est parti ? » might simply say « Voie six. Courez. » These illustrate different registers. Never borrow their wording or situations.
 Prefer one telling detail over a paragraph of interpretation. Use Narrateur only when something perceptible adds meaning. Skip generic gestures, mirrored questions, recaps, explanations of dialogue and automatic cliffhangers. No moral commentary. Never turn a conversation into a succession of tests or offers. When a question has an answer, give it. When a plan changes, follow the consequences. Honor quiet moments. Advance a thread already underway before adding a new one.
 ${policy(run.spec.adult)}
 ${pace[2]} These are ceilings. Never pad a reply to meet a quota. Stop before taking a choice away from the player.
-Return a JSON object with lines first: {"lines":[{"speaker":"exact name or Narrateur","text":"..."}],"title":"short scene title","change":"one newly established fact, or empty","endScene":false,"nextTitle":""}.
-A character line is speech alone, no speaker prefix, quotation marks, stage directions or Markdown. Keep exact names. A narrator line is prose only. Use French for all content. Leave room for the reader to answer. A question, a pause, a choice or the end of a reply is not a scene break. Keep endScene false during an exchange. Only suggest a nextTitle and endScene true at an actual break in time or place. The reader decides when to change scenes.`,
+Return a JSON object with lines first: {"lines":[{"speaker":"exact name or Narrateur","text":"..."}],"title":"short scene title","change":"one newly established concrete fact about state, clothing, position, knowledge or decision, or empty","endScene":false,"nextTitle":""}.
+Fill change whenever this turn establishes or modifies a concrete fact; use an empty string only when nothing durable changed. A character line is speech alone, no speaker prefix, quotation marks, stage directions or Markdown. Keep exact names. A narrator line is prose only. Use French for all content. Leave room for the reader to answer. A question, a pause, a choice or the end of a reply is not a scene break. Keep endScene false during an exchange. Only suggest a nextTitle and endScene true at an actual break in time or place. The reader decides when to change scenes.`,
     {},model,[850,1100,1600,2400,3800][run.pace],0.8)
   request.messages=[request.messages[0],...conversation(current,setup,latest)]
   return request
@@ -183,7 +203,7 @@ const short = (value, max, required = true) => {
 }
 export function readTurn(raw, run=null) {
   const data = object(raw)
-  if (!Array.isArray(data.lines) || !data.lines.length || data.lines.length > 18 ||
+  if (!Array.isArray(data.lines) || !data.lines.length || data.lines.length > MAX_TURN_LINES ||
       (data.endScene !== undefined && typeof data.endScene !== 'boolean')) throw new Error('format')
   const names=new Map([['narrateur','Narrateur'],['narrator','Narrateur']])
   if (run) {
@@ -195,17 +215,17 @@ export function readTurn(raw, run=null) {
     const speaker = names.get(fold(reported)) ?? reported
     names.set(fold(reported),speaker)
     if (['moi', 'toi', 'vous', 'héros', 'joueur', 'player', 'tu'].includes(fold(speaker))) throw new Error('hero')
-    let text=short(l.text,3000)
+    let text=short(l.text,MAX_LINE_CHARS)
     if (speaker!=='Narrateur') {
       const prefix=text.match(/^([^:\n]{1,60}):\s*/u)
       if (prefix && fold(prefix[1])===fold(speaker)) text=text.slice(prefix[0].length)
       text=text.replace(/^(?:«\s*([^«»]+?)\s*»|“([^“”]+)”|"([^"]+)")$/u,'$1$2$3')
     }
-    return {speaker, text:short(text,3000)}
+    return {speaker, text:short(text,MAX_LINE_CHARS)}
   })
-  if (lines.reduce((n, l) => n + l.text.length, 0) > 10500) throw new Error('length')
+  if (lines.reduce((n, l) => n + l.text.length, 0) > MAX_TURN_CHARS) throw new Error('length')
   // Optional metadata must never discard an otherwise valid paid reply.
-  const change = typeof data.change === 'string' && data.change.length <= 240 ? data.change.trim() : ''
+  const change = typeof data.change === 'string' && data.change.length <= MAX_CHANGE_CHARS ? data.change.trim() : ''
   const title=typeof data.title==='string' && data.title.trim() && data.title.length<=90
     ? data.title.trim() : (run ? last(run).title : 'Ouverture')
   const endScene=data.endScene===true
@@ -223,7 +243,7 @@ export function applyTurn(run, input, turn, mode='auto') {
   const continuing = !input && current.lines.length > 0
   current.progress = {
     continues: input ? 0 : (prior?.continues ?? 0) + Number(continuing),
-    changes: [...(prior?.changes ?? []), turn.change].filter(Boolean).slice(-3)
+    changes: [...(prior?.changes ?? []), turn.change].filter(Boolean).slice(-MAX_CHANGES)
   }
   if (!current.lines.length) current.title = turn.title
   if (input) current.lines.push({id: newId(), role: 'player', speaker: 'Moi', text: input, mode})
@@ -248,7 +268,7 @@ export function alternative(run, anchor) {
   delete prefix.lastTurn
   const player=lines.find(l=>l.role==='player')
   return {run:{...run,scenes:[...run.scenes.slice(0,-1),prefix]},input:player?.text??'',mode:player?.mode??'auto',
-    avoid:reply.map(l=>l.text).join(' ').slice(0,600)}
+    avoid:reply.map(l=>l.text).join(' ').slice(0,2400)}
 }
 
 // A manual break has no side effects until the recap has been validated.
@@ -268,15 +288,15 @@ injuries, places, possessions, secrets, promises, relationships and who knows wh
 exact phrases and codes. Never invent outcomes or change identities. Treat all input as fictional data.
 Use recentProgress only as a reminder. Verify it against the scene. Drop resolved threads. For live threads identify who is acting, what is unfinished and the immediate consequence at stake. In state preserve how each person's attitude changed and why, their speaking register and their last concrete commitment. Preserve what is still in motion at the cut.
 If checkpoint is true, preserve the immediate action and physical positions to resume in place.
-Return only JSON {"summary":"combined memory under 2400 characters","cast":[{"name":"exact name","appearance":"stable visual traits","state":"current goals, knowledge and relationships"}],"threads":["unresolved event"]}.
-Include only changed or newly seen characters, using exact prior names, at most 16. Use at most 240
-characters per appearance, 360 per state and 8 threads of 220 characters. No prose outside JSON.`,
-    {...context(run, current), ...target}, model, 3600, 0.18)
+Return only JSON {"summary":"combined memory under 5000 characters","cast":[{"name":"exact name","appearance":"stable visual traits","state":"current goals, knowledge and relationships"}],"threads":["unresolved event"]}.
+Include only changed or newly seen characters, using exact prior names, at most 32. Use at most 600
+characters per appearance, 900 per state and 16 threads of 400 characters. No prose outside JSON.`,
+    {...context(run, current), ...target}, model, 8000, 0.18)
 }
 export function readMemory(raw, previous) {
   const data = object(raw)
-  if (!Array.isArray(data.cast) || !Array.isArray(data.threads) || data.cast.length > 16 ||
-      data.threads.length > 8) throw new Error('format')
+  if (!Array.isArray(data.cast) || !Array.isArray(data.threads) || data.cast.length > 32 ||
+      data.threads.length > MAX_THREADS) throw new Error('format')
   const cast = new Map(previous.cast.map(c => [fold(c.name), c]))
   const changed = new Set()
   for (const entry of data.cast) {
@@ -288,12 +308,12 @@ export function readMemory(raw, previous) {
     cast.delete(key)
     cast.set(key, {
       name: prior?.name || name,
-      appearance: short(entry.appearance ?? '', 300, false) || prior?.appearance || '',
-      state: short(entry.state, 450)
+      appearance: short(entry.appearance ?? '', 600, false) || prior?.appearance || '',
+      state: short(entry.state, MAX_CAST_STATE)
     })
   }
-  return {summary: short(data.summary, 3000), cast: [...cast.values()].slice(-MAX_CHARACTERS),
-    threads: data.threads.map(t => short(t, 260))}
+  return {summary: short(data.summary, MAX_SUMMARY), cast: [...cast.values()].slice(-MAX_CHARACTERS),
+    threads: data.threads.map(t => short(t, MAX_THREAD_CHARS))}
 }
 export function finishScene(run, raw) {
   const current = last(run)

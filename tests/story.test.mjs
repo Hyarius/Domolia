@@ -73,7 +73,8 @@ test('image composition includes the anchored scene only and respects visual ove
 })
 test('context growth triggers a checkpoint without forcing a location change',()=>{
   const r=start()
-  for(let i=0;i<5;i++)engine.applyTurn(r,'',{...beat,endScene:false,lines:[{speaker:'Alma',text:'a'.repeat(2800)}]})
+  const lines=Array(5).fill({speaker:'Alma',text:'a'.repeat(2900)})
+  for(let i=0;i<2;i++)engine.applyTurn(r,'',{...beat,endScene:false,lines})
   assert.ok(r.pending)
   assert.equal(body(engine.recapRequest(r,'model')).checkpoint,true)
   assert.equal(engine.last(r).title,engine.last(r).next)
@@ -92,6 +93,32 @@ test('missing character updates retain previous identities and threads are bound
   const data=engine.readMemory(JSON.stringify({...memory,cast:[]}),prior)
   assert.deepEqual(data.cast,prior.cast)
   assert.throws(()=>engine.readMemory(JSON.stringify({...memory,threads:Array(20).fill('X')}),prior))
+})
+
+test('expanded book, turn and memory limits survive round-trips and validation',()=>{
+  const spec={...template,brief:'b'.repeat(6000),premise:'p'.repeat(9000),hero:'h'.repeat(4000),
+    cast:'c'.repeat(9000),direction:'d'.repeat(4500),
+    people:[{name:'Alma',appearance:'a'.repeat(1800),personality:'q'.repeat(1800),history:'s'.repeat(1800),voice:'v'.repeat(1800)}]}
+  const file=bookFile(spec), loaded=readBook(file)
+  assert.equal(loaded.brief.length,6000)
+  assert.equal(loaded.premise.length,9000)
+  assert.equal(loaded.people[0].appearance.length,1800)
+  assert.throws(()=>readBook({...file,book:{...file.book,brief:'b'.repeat(6001)}}))
+  assert.throws(()=>readBook({...file,book:{...file.book,premise:'p'.repeat(9001)}}))
+  const run=engine.begin(loaded)
+  const turn=engine.readTurn(JSON.stringify({title:'Quai',lines:[{speaker:'Narrateur',text:'x'.repeat(4000)}],
+    change:'c'.repeat(500),endScene:false}))
+  assert.equal(turn.lines[0].text.length,4000)
+  assert.equal(turn.change.length,500)
+  assert.throws(()=>engine.readTurn(JSON.stringify({...beat,lines:[{speaker:'Alma',text:'x'.repeat(4001)}]})))
+  engine.applyTurn(run,'',turn)
+  const large={summary:'m'.repeat(6000),
+    cast:Array.from({length:32},(_,i)=>({name:'P'+i,appearance:'a'.repeat(600),state:'s'.repeat(900)})),
+    threads:Array.from({length:16},(_,i)=>'t'.repeat(398)+String(i).padStart(2,'0'))}
+  engine.finishScene(run,JSON.stringify(large))
+  assert.equal(engine.last(run).memory.summary.length,6000)
+  assert.equal(engine.last(run).memory.threads.length,16)
+  assert.doesNotThrow(()=>validate(JSON.parse(JSON.stringify({...initial(),templates:[loaded],runs:[run]}))))
 })
 
 import { bookFile, readBook, generatedBook } from '../app/books.js'
@@ -121,7 +148,7 @@ test('reject invalid book data, duplicate cast names, invalid pace and unsupport
 test('the longest allowed manual description survives compression and a cold reload',()=>{
   const db=initial(),run=start()
   db.runs.push(run)
-  const appearance='x'.repeat(900)
+  const appearance='x'.repeat(1800)
   engine.editProfile(run,'Alma',{appearance,personality:'',history:'',voice:''})
   engine.applyTurn(run,'',beat)
   engine.finishScene(run,JSON.stringify(memory))
@@ -150,7 +177,7 @@ test('a new library contains no bundled titles and accepts previous saves withou
   db.runs.push(engine.begin(legacy))
   assert.doesNotThrow(()=>validate(db))
   assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,'')
-  db.templates[0].brief='x'.repeat(3601)
+  db.templates[0].brief='x'.repeat(6001)
   assert.throws(()=>validate(db))
 })
 
@@ -175,7 +202,7 @@ test('reader brief survives a misleading book, export, compression, corrections 
   db.runs[0].spec.brief='Les rails ont dégelé.'
   assert.equal(body(engine.narratorRequest(db.runs[0],'','test')).originalBrief,'Les rails ont dégelé.')
   assert.equal(db.templates[0].brief,original)
-  assert.throws(()=>generatedBook(JSON.stringify(proposed),false,0,'x'.repeat(3601)))
+  assert.throws(()=>generatedBook(JSON.stringify(proposed),false,0,'x'.repeat(6001)))
 })
 
 test('author accepts a deliberately solitary opening without invented supporting characters',()=>{
@@ -188,18 +215,19 @@ test('Continue follows through, direct input takes priority, and changes stay bo
   const run=start()
   const request=()=>latest(engine.narratorRequest(run,'','test'))
   assert.equal(request().instruction,'Continue')
-  for (const change of ['Un départ','Un retard','Une panne','Une réparation']) {
+  const changes=['Un départ','Un retard','Une panne','Une réparation','Un contrôle','Une surprise','Un retard']
+  for (const change of changes) {
     engine.applyTurn(run,'',engine.readTurn(JSON.stringify({...beat,endScene:false,change})))
     assert.equal(request().instruction,'Follow through on the ongoing action')
   }
-  assert.deepEqual(request().recentProgress,{continues:4,changes:['Un retard','Une panne','Une réparation']})
+  assert.deepEqual(request().recentProgress,{continues:7,changes:changes.slice(-6)})
   const reply=latest(engine.narratorRequest(run,'Non merci.','test'))
   assert.equal(reply.instruction,'Respond directly to the player')
   assert.equal(reply.action,'Non merci.')
-  engine.applyTurn(run,reply.action,engine.readTurn(JSON.stringify({...beat,endScene:false,change:'x'.repeat(241)})))
+  engine.applyTurn(run,reply.action,engine.readTurn(JSON.stringify({...beat,endScene:false,change:'x'.repeat(501)})))
   assert.equal(request().instruction,'Continue')
   assert.equal(request().recentProgress.continues,0)
-  assert.equal(request().recentProgress.changes.length,3)
+  assert.equal(request().recentProgress.changes.length,6)
   assert.doesNotThrow(()=>validate({...initial(),runs:[run]}))
   engine.last(run).progress.changes.push('overflow')
   assert.throws(()=>validate({...initial(),runs:[run]}))
@@ -207,14 +235,14 @@ test('Continue follows through, direct input takes priority, and changes stay bo
 
 test('technical cuts carry the immediate action, real scene breaks start from the recap',()=>{
   const run=start()
-  const lines=Array(5).fill({speaker:'Narrateur',text:'a'.repeat(2800)})
+  const lines=Array(8).fill({speaker:'Narrateur',text:'a'.repeat(3800)})
   engine.applyTurn(run,'',{...beat,lines,endScene:false,change:'Porte ouverte.'})
   engine.finishScene(run,JSON.stringify(memory))
   const request=()=>body(engine.narratorRequest(run,'','test'))
   assert.equal(request().instruction,'Resume the interrupted moment')
   assert.deepEqual(request().recentProgress.changes,['Porte ouverte.'])
   assert.equal(request().scene,undefined)
-  assert.equal(request().resumeAfter.at(-1).text,'a'.repeat(450))
+  assert.equal(request().resumeAfter.at(-1).text,'a'.repeat(1200))
   assert.equal(engine.narratorRequest(run,'','test').messages.length,2)
   engine.applyTurn(run,'',beat)
   engine.finishScene(run,JSON.stringify(memory))
@@ -372,7 +400,7 @@ test('old pending and summarized saves accept a direct reply with the last excha
 test('a technical boundary wins over an end flag and can be skipped without erasing any transcript',()=>{
   const run=start()
   assert.throws(()=>engine.skipCheckpoint(run),/state/)
-  const lines=Array(5).fill({speaker:'Alma',text:'a'.repeat(2800)})
+  const lines=Array(8).fill({speaker:'Alma',text:'a'.repeat(3800)})
   engine.applyTurn(run,'',{...beat,lines})
   assert.equal(run.pending,true)
   const previous=structuredClone(engine.last(run))
@@ -383,7 +411,7 @@ test('a technical boundary wins over an end flag and can be skipped without eras
   assert.equal(run.pending,false)
   const reply=latest(engine.narratorRequest(run,'Attends.','test','speech'))
   assert.equal(reply.action,'Attends.')
-  assert.equal(reply.resumeAfter.length,4)
+  assert.equal(reply.resumeAfter.length,8)
   assert.equal(reply.sceneTitle,previous.title)
   assert.throws(()=>engine.skipCheckpoint(run),/state/)
 })

@@ -70,7 +70,7 @@ async function test(){
             const cue=JSON.parse(body.messages.at(-1).content)
             if (window.longTurns) {
               window.longTurns--
-              const lines=Array(3).fill({speaker:'Narrateur',text:'Quai. '.repeat(410)})
+              const lines=Array(5).fill({speaker:'Narrateur',text:'Quai. '.repeat(650)})
               return reply({text:JSON.stringify({title:'Attente',lines,endScene:true,nextTitle:'Trop tôt'})})
             }
             if (cue.revision) {
@@ -226,7 +226,7 @@ async function test(){
     const held=JSON.parse(afterCut.at(-1).messages.at(-1).content)
     assert.equal(held.mode,'speech')
     assert.equal(held.action,'Tu es encore là ?')
-    assert.equal(held.resumeAfter.length,4)
+    assert.equal(held.resumeAfter.length,8)
     console.log('Direct replies across scene changes and retry after a failed checkpoint passed.')
     await click('home')
     await p.setViewportSize({width:320,height:650})

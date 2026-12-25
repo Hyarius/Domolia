@@ -44,7 +44,7 @@ export function references(run, selected, anchor) {
     }
     if (scene === selected) break
   }
-  return {earlierReferences:[...identities.values()].slice(-12), avoidFraming:shots.slice(-2)}
+  return {earlierReferences:[...identities.values()].slice(-24), avoidFraming:shots.slice(-4)}
 }
 
 export const validIdentities = list => Array.isArray(list) && list.length <= 4 && list.every(p =>

@@ -49,7 +49,7 @@ let busy=false, idea=emptyIdea(), failedBook=null, recovering=false
 function restoreIdea() {
   try {
     const saved=JSON.parse(localStorage.getItem(ideaKey))
-    if (typeof saved?.idea==='string' && saved.idea.length<=3600 && typeof saved.adult==='boolean' &&
+    if (typeof saved?.idea==='string' && saved.idea.length<=6000 && typeof saved.adult==='boolean' &&
         [0,1,2,3,4].includes(saved.pace)) idea={idea:saved.idea,adult:saved.adult,pace:saved.pace}
   } catch { /* Continue with an in-memory draft. */ }
 }
@@ -376,7 +376,7 @@ function selectLine(id) {
   if (!line) return
   const person=line.role==='story' && engine.fold(line.speaker)!=='narrateur'
   show(`<div class="stack"><h2>${e(person?line.speaker:scene.title)}</h2>
-    <p class="quote">${e(line.text.slice(0,175))}${line.text.length>175?'…':''}</p>
+    <p class="quote">${e(line.text.slice(0,400))}${line.text.length>400?'…':''}</p>
     ${person?button('profile','Fiche du personnage','edit','secondary'):''}
     ${saved && index===run.scenes.length-1 && engine.alternative(run,id)?
       button('revision','Autre version de la réponse','retry','secondary'):''}
@@ -427,7 +427,7 @@ async function action(command) {
   if (op==='revision') {
     return show(`<div class="stack"><h2>Autre version</h2>
       <p>La dernière réponse sera réécrite en entier. Tu pourras comparer avant de la remplacer. Un appel de texte sera facturé.</p>
-      ${field('revision','Indication facultative','',500,3,'Ex. Elle me connaît bien, elle peut me contredire franchement.')}
+      ${field('revision','Indication facultative','',1500,3,'Ex. Elle me connaît bien, elle peut me contredire franchement.')}
       ${button('rewrite','Proposer une autre réponse','retry')}</div>`)
   }
   if (op==='catalog') return refreshCatalog()
@@ -479,7 +479,7 @@ async function action(command) {
     return show(`<form id="profileForm" class="stack"><h2>${e(name)}</h2>
       <p class="hint">Tes indications priment sur les résumés dans cette histoire. Elles guideront les prochaines réponses et illustrations.</p>
       ${memory?'<p>'+e(memory.state)+'</p>':''}
-      ${Object.entries(engine.profileFields).map(([key,label])=>field(key,label,profile[key],900,3,'À définir…')).join('')}
+      ${Object.entries(engine.profileFields).map(([key,label])=>field(key,label,profile[key],1800,3,'À définir…')).join('')}
       <button class="primary" type="submit">${icon('check')}Enregistrer la fiche</button></form>`)
   }
   if (op==='rhythm') return show(views.rhythmPanel(run.pace))

@@ -127,7 +127,7 @@ export function chat(run, index, draft, working, error, saved, mode='auto') {
       ${Object.entries(inputModes).map(([id,label])=>`<button type="button" data-act="mode:${id}" aria-pressed="${id===mode}">${label}</button>`).join('')}
     </div>
     <div class="compose">
-    <textarea id="draft" rows="1" maxlength="2400" aria-label="Ma réponse" placeholder="${inputHints[mode]}">${e(draft)}</textarea>
+    <textarea id="draft" rows="1" maxlength="4000" aria-label="Ma réponse" placeholder="${inputHints[mode]}">${e(draft)}</textarea>
     <button class="sendButton" type="submit" aria-label="${draft.trim()?'Envoyer':'Continuer'}">${draft.trim()?icon('send'):'Continuer '+icon('next')}</button>
   </div></form>`
   return `<header class="reader">${control('home','back','Retour aux histoires','plain')}
@@ -163,7 +163,7 @@ export function journal(run, index, saved=false) {
       ${m.cast.map(c=>`<p><b>${e(c.name)}</b> · ${e(c.appearance)} ${e(c.state)}</p>`).join('')}</section>`:''}
     ${run.profiles.length?`<section><h3>Mes fiches prioritaires</h3>${run.profiles.map(c=>`<p><b>${e(c.name)}</b> · ${e([c.appearance,c.personality,c.history,c.voice].filter(Boolean).join(' · '))}</p>`).join('')}</section>`:''}
     ${m.threads.length?`<section><h3>Fils à suivre</h3>${m.threads.map(t=>`<p>${e(t)}</p>`).join('')}</section>`:''}
-    ${field('notes','Faits à toujours retenir',run.notes,1800,3,'Ces précisions accompagneront chaque nouveau tour.')}
+    ${field('notes','Faits à toujours retenir',run.notes,4000,3,'Ces précisions accompagneront chaque nouveau tour.')}
     ${button('pin','Enregistrer les faits','check')}
   </div>`
 }
