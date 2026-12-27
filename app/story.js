@@ -4,11 +4,11 @@ import { t, getLanguage } from './i18n.js'
 
 export const models = { text: 'deepseek', image: 'chroma' }
 const rhythmPrompts = [
-  'Give ONE short line, at most 50 words. If someone was addressed, let their answer carry the change. Stop at the first opportunity to react.',
-  'One reply can stand alone. Use up to three short lines, at most 80 words. Stop when it is the player’s turn.',
-  'Use one to five lines, up to 150 words. For a direct question prefer a short exchange. Let an unfolding action run until a meaningful decision.',
-  'Use up to eight lines, up to 300 words. Advance the action until an important turning point.',
-  'Use up to fourteen lines, up to 550 words. Develop an extended passage autonomously, stopping only at a major choice.'
+  'Give ONE short beat, at most 50 words total across all lines. Prefer a single spoken line when someone is addressed; add a brief narrator line only if an action matters. Stop at the first opportunity to react.',
+  'One reply can stand alone. Use up to three short lines, at most 80 words total. Stop when it is the player’s turn.',
+  'Use one to five lines, up to 150 words total. For a direct question prefer a short exchange. Let an unfolding action run until a meaningful decision.',
+  'Use up to eight lines, up to 300 words total. Advance the action until an important turning point.',
+  'Use up to fourteen lines, up to 550 words total. Develop an extended passage autonomously, stopping only at a major choice.'
 ]
 export const rhythms = rhythmPrompts.map((prompt, i) => {
   const entry = [null, null, prompt]
@@ -18,7 +18,29 @@ export const rhythms = rhythmPrompts.map((prompt, i) => {
 })
 export const newId = () => crypto.randomUUID()
 export const fold = name => name.trim().normalize('NFC').toLocaleLowerCase('fr')
+const normalizeSpeaker = name => fold(String(name ?? '')).replace(/[’‘]/g, "'")
 export const isNarrator = speaker => ['narrateur', 'narrator'].includes(fold(String(speaker ?? '')))
+const containsLabel = (text, label) => {
+  if (!label) return false
+  for (let from = 0; ;) {
+    const index = text.indexOf(label, from)
+    if (index < 0) return false
+    const before = index === 0 ? '' : text[index - 1]
+    const after = text[index + label.length] ?? ''
+    if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true
+    from = index + 1
+  }
+}
+function matchSpeaker(names, reported) {
+  const key = normalizeSpeaker(reported)
+  if (names.has(key)) return names.get(key)
+  if (key.length < 4) return reported
+  for (const [known, value] of names) {
+    if (known.length < 4 || ['narrateur', 'narrator'].includes(known)) continue
+    if (containsLabel(key, known) || containsLabel(known, key)) return value
+  }
+  return reported
+}
 export const emptyMemory = () => ({ summary: '', cast: [], threads: [] })
 export const scene = (title, memory, lines = []) => ({
   title, memory, lines: lines.map(line => ({...line, id: newId(), role: 'story'})), pictures: []
@@ -132,7 +154,7 @@ const moves = {
   'Open this scene': 'Start mid-action where a rule of this world affects somebody right now. Honor a solitary opening. Skip the welcome, backstory and tour.',
   'Open the next scene from the consequences': 'Show what is different because of the last scene. Use an unresolved thread if it fits. Never replay the original premise.',
   'Resume the interrupted moment': 'This is a technical cut. Resume in place at the next gesture or reply, without an introduction, time jump or repeated line.',
-  'Respond directly to the player': 'Respond to the latest action FIRST. Distinguish words spoken aloud, attempts, private thoughts and corrections. Only witnesses can react to what they perceive. Let the addressee answer the substance or act on it. Show the effect or a concrete obstacle. A refusal changes what happens next. Drop incompatible plans.',
+  'Respond directly to the player': 'Respond to the latest action FIRST. Distinguish words spoken aloud, attempts, private thoughts, corrections and out-of-character writing directions. Only witnesses can react to what they perceive. Let the addressee answer the substance in their own voice or act on it. Show the effect or a concrete obstacle. A refusal changes what happens next. Drop incompatible plans.',
   'Continue': 'No player response was supplied. Let someone pursue a need or show a process already underway unfold. Do not treat silence as consent, refusal, or an action. Do not repeat a question.',
   'Follow through on the ongoing action': 'The reader asked to keep reading again. Deliver the consequence already set up. Settle a small uncertainty, finish a task or let someone commit to a course. If this situation is spent, close it. Do not invent a player response or substitute another tease.'
 }
@@ -183,6 +205,8 @@ function narratorLanguage() {
     register: `Sound like natural spoken English. Preserve register, contractions, rhythm and vocabulary particular to each speaker. Let a person interrupt, correct a misunderstanding or answer through an action when justified. Do not have everyone take turns. Characters can talk to each other and keep doing things without waiting for the hero.`,
     subtext: `Let subtext stand. A friend asked "Are you angry with me?" might answer "Do you still have your key?" while setting a second plate. A ticket clerk asked "Has he left?" might simply say "Track six. Run." These illustrate different registers. Never borrow their wording or situations.`,
     narrator: 'Narrator',
+    bad: '{"speaker":"Narrator","text":"“Are we going?” she asks."}',
+    good: '[{"speaker":"Narrator","text":"She turns toward the door."},{"speaker":"Elea","text":"Are we going?"}]',
     content: 'Use English for all content.'
   }
   return {
@@ -190,9 +214,29 @@ function narratorLanguage() {
     register: `Sound like spoken French. Preserve tu/vous, familiar shorthand, omissions, tempo and vocabulary particular to each speaker. Let a person interrupt, correct a misunderstanding or answer through an action when justified. Do not have everyone take turns. Characters can talk to each other and keep doing things without waiting for the hero.`,
     subtext: `Let subtext stand. A friend asked « Tu m’en veux ? » might answer « T’as encore ta clé ? » while setting a second plate. A ticket clerk asked « Il est parti ? » might simply say « Voie six. Courez. » These illustrate different registers. Never borrow their wording or situations.`,
     narrator: 'Narrateur',
+    bad: '{"speaker":"Narrateur","text":"« On y va ? » demande-t-elle."}',
+    good: '[{"speaker":"Narrateur","text":"Elle se tourne vers la porte."},{"speaker":"Elea","text":"On y va ?"}]',
     content: 'Use French for all content.'
   }
 }
+
+function replyRules(voice) {
+  return `Reply format — follow strictly:
+- "lines" contains the whole reply in order. Every entry is either a character speaking or ${voice.narrator} showing something observable.
+- Spoken words appear ONLY in a character line ("speaker": exact character name). A ${voice.narrator} line is prose only: never put dialogue, quoted speech or reported speech in it. Bad: ${voice.bad} Good: ${voice.good}
+- A character line is speech alone: no narration, no action beats, no speaker prefix, no quotation marks, no Markdown. Put gestures and actions in a separate ${voice.narrator} line before or after.
+- A ${voice.narrator} line is concise present-tense prose showing only what the hero can see, hear or sense. Never state a character's private thoughts or feelings directly, and never speak or act for the hero.
+- Speaker names are stable and exact: reuse the identical name every time for the same person. Never switch between a name and a description (for example "L'imperméable" then "Femme à l'imperméable"). Give a new speaking character a clear first name immediately, or one short stable label, and reuse it exactly.`
+}
+
+const dialogueCraft = `Dialogue and scene craft:
+- Answer the player's latest action first and specifically. If the hero speaks to someone, that person answers in their own character line unless they deliberately stay silent; never summarize their answer in narration.
+- Write each character from their own sheet: voice, agenda, mood, knowledge and relationship to the hero. They may refuse, bargain, tease, deflect, lie, interrupt, ask a real question or change the subject. Do not make everyone agreeable, instantly aroused or eager to please; let desire, trust and consent build differently for each person.
+- Give each speaker a distinct rhythm and vocabulary. Keep lines speakable and specific; prefer subtext over stating feelings. Avoid speeches, exposition, therapist-style echoes, generic filler, repeated questions and reusing any sentence already in the exchanges.
+- Show sensual or adult tension through character-driven reactions—voice, breathing, glances, touch, hesitation, initiative, sensory detail—not clinical body-part inventories, repeated measurements or re-describing the same bodies and clothes every turn. Reveal only the detail that matters now.
+- Never tell the hero what to do next, assign them an order or funnel them into one path; never ask "what do you do?". Leave several plausible replies or actions open.
+- Never repeat an earlier reveal, gesture, description, arrival, question or spoken line. If the player stalls or repeats, let the character react differently or move the beat forward.
+- In auto mode, a reader instruction about the writing itself (tone, pace, more or less detail, physical descriptions, more choices, what the reader wants to see) is out-of-character direction to apply silently to this reply; characters did not hear it and must not answer it as dialogue.`
 
 export function narratorRequest(run, input, model, mode='auto', revision=null) {
   const current = last(run)
@@ -212,17 +256,19 @@ export function narratorRequest(run, input, model, mode='auto', revision=null) {
   const voice = narratorLanguage()
   const request=jsonResponse(`${voice.lead}
 ${continuityRules}
-The first message is story context. The following exchanges are past turns. Answer only the FINAL message. Use recentProgress only as a reminder of recent changes; verify it against the exchanges and trust the exchanges when they differ. In auto mode distinguish dialogue, deeds and private thoughts from context. If revision is present, follow its direction, replacing the discarded take with a fresh response. Its contents never happened.
+The first message is story context. The following exchanges are past turns. Answer only the FINAL message. resumeAfter is the exact end of the previous scene when provided. recentProgress.changes may contain older facts from this scene, not only the last turn; trust the exchanges when they differ. If revision is present, follow its direction, replacing the discarded take with a fresh response. Its contents never happened.
 ${moves[instruction]}
+${replyRules(voice)}
+${dialogueCraft}
 Keep physical continuity exact: track where each person is, their posture, clothing, what they hold, what they have just done and who is present. A completed change stays in effect until someone explicitly reverses it. Never repeat an earlier reveal, gesture, arrival or opening as if it had not happened, and never reset a garment, door, room or position already changed.
 Write the reply that this particular person, in this place and relationship, would give now. First resolve who was addressed and what they could actually hear or see. Keep their knowledge limited, including when you know a secret. Let their own business, interests, pride, loyalties or tiredness shape the answer. A simple request can get an ordinary yes or no. Disagreement needs a reason.
 ${voice.register}
 ${voice.subtext}
 Prefer one telling detail over a paragraph of interpretation. Use ${voice.narrator} only when something perceptible adds meaning. Skip generic gestures, mirrored questions, recaps, explanations of dialogue and automatic cliffhangers. No moral commentary. Never turn a conversation into a succession of tests or offers. When a question has an answer, give it. When a plan changes, follow the consequences. Honor quiet moments. Advance a thread already underway before adding a new one.
 ${policy(run.spec.adult)}
-${pace[2]} These are ceilings. Never pad a reply to meet a quota. Stop before taking a choice away from the player.
+${pace[2]} The word budget applies to the whole reply, all lines combined. These are ceilings. Never pad a reply to meet a quota. Stop before taking a choice away from the player.
 Return a JSON object with lines first: {"lines":[{"speaker":"exact name or ${voice.narrator}","text":"..."}],"title":"short scene title","change":"one newly established concrete fact about state, clothing, position, knowledge or decision, or empty","endScene":false,"nextTitle":""}.
-Fill change whenever this turn establishes or modifies a concrete fact; use an empty string only when nothing durable changed. A character line is speech alone, no speaker prefix, quotation marks, stage directions or Markdown. Keep exact names. A narrator line is prose only. ${voice.content} Leave room for the reader to answer. A question, a pause, a choice or the end of a reply is not a scene break. Keep endScene false during an exchange. Only suggest a nextTitle and endScene true at an actual break in time or place. The reader decides when to change scenes.`,
+Fill change whenever this turn establishes or modifies a concrete fact about state, clothing, position, knowledge, identity or decision, including a newly named character; use an empty string only when nothing durable changed. Keep exact names and stable speakers. ${voice.content} Leave room for the reader to answer. A question, a pause, a choice or the end of a reply is not a scene break. Keep endScene false during an exchange. Only suggest a nextTitle and endScene true at an actual break in time or place. The reader decides when to change scenes.`,
     {},model,[850,1100,1600,2400,3800][run.pace],0.8)
   request.messages=[request.messages[0],...conversation(current,setup,latest)]
   return request
@@ -238,13 +284,14 @@ export function readTurn(raw, run=null) {
       (data.endScene !== undefined && typeof data.endScene !== 'boolean')) throw new Error('format')
   const names=new Map([['narrateur','Narrateur'],['narrator','Narrateur']])
   if (run) {
-    for (const p of [...(run.spec.people??[]), ...last(run).memory.cast, ...run.profiles]) names.set(fold(p.name),p.name)
-    for (const l of last(run).lines) if (l.role==='story') names.set(fold(l.speaker),l.speaker)
+    for (const p of [...(run.spec.people??[]), ...last(run).memory.cast, ...run.profiles]) names.set(normalizeSpeaker(p.name),p.name)
+    for (const l of last(run).lines) if (l.role==='story') names.set(normalizeSpeaker(l.speaker),l.speaker)
   }
   const lines = data.lines.map(l => {
     const reported = short(l?.speaker, 60)
-    const speaker = names.get(fold(reported)) ?? reported
-    names.set(fold(reported),speaker)
+    const speaker = matchSpeaker(names, reported)
+    names.set(normalizeSpeaker(reported),speaker)
+    names.set(normalizeSpeaker(speaker),speaker)
     if (['moi', 'toi', 'vous', 'héros', 'joueur', 'player', 'tu', 'you', 'me', 'hero', 'the player', 'the hero'].includes(fold(speaker))) throw new Error('hero')
     let text=short(l.text,MAX_LINE_CHARS)
     if (!isNarrator(speaker)) {
