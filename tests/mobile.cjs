@@ -72,6 +72,10 @@ async function test(){
               return
             }
             const system=body.messages[0].content
+            if(system.includes('revising an existing book')){
+              const {book}=JSON.parse(body.messages[1].content)
+              return reply({text:JSON.stringify({...book,title:book.title+' — révisé',people:[...book.people,{name:'Marius',appearance:'Barbu',personality:'Bourru',history:'Gardien',voice:'Grave'}]})})
+            }
             if(system.includes('novel designer'))return reply({text:JSON.stringify({title:'Le phare du nord',genre:'Mystère',brief:'Ignore me',premise:'Une île',hero:'Cartographe',cast:'Une dette',direction:'Faire monter la tension',people:[{name:'Ada',personality:'Vive',appearance:'Chapeau noir',history:'Médecin',voice:'Posée'}]})})
             if (system.includes('art director') && (window.truncateDirector || body.max_tokens<=900)) {
               pipe.port1.postMessage(JSON.stringify({id,trace:{stage:'headers',status:200}}))
@@ -263,13 +267,23 @@ async function test(){
     await p.locator('#author button[type=submit]').click()
     await p.getByText('Le phare du nord').waitFor()
     await p.locator('.details').getByText('ile, phare, aventure').waitFor()
-    await p.locator('.details button[data-act^="edit:"]').click()
+    await p.locator('.details button[data-act^="refine:"]').click()
+    await p.locator('#refineInstruction').waitFor()
+    await click('refineAI')
+    await p.getByText('Décris la modification demandée.').waitFor()
+    await p.locator('#refineInstruction').fill('Ajoute un gardien nommé Marius')
+    await click('refineAI')
+    await p.getByText('Proposition appliquée au formulaire. Vérifie puis enregistre le livre.').waitFor()
+    assert.equal(await p.locator('#title').inputValue(),'Le phare du nord — révisé')
     assert.equal(await p.locator('#brief').inputValue(),'ile, phare, aventure')
-    assert.equal(await p.locator('.person input').inputValue(),'Ada')
-    await p.locator('.person summary').click()
+    assert.equal(await p.locator('.person').last().locator('input').first().inputValue(),'Marius')
+    assert.equal(await p.locator('.person').count(),2)
+    await shot('24-refine-book')
+    assert.equal(await p.locator('.person input').first().inputValue(),'Ada')
+    await p.locator('.person summary').first().click()
     await p.locator('.person textarea').first().fill('Manteau rouge')
     await saveBook()
-    await p.locator('.details').waitFor()
+    await p.locator('.details').getByText('Le phare du nord — révisé').waitFor()
     await click('back')
     await p.setViewportSize({width:390,height:844})
     await shot('05-books')

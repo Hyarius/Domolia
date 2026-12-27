@@ -224,3 +224,8 @@ dialog.imageDialog{padding:0;overflow:hidden}
 .updateBar{width:100%;height:9px;accent-color:var(--gold)}
 .updateActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #updateStatus{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.refineWrap{padding:10px 20px 0}
+.refineWrap .panel{padding:16px}
+.refinePanel .secondary{background:var(--layer);border:1px solid var(--line)}
+.refinePanel button:disabled{opacity:.65}
+@media(max-width:355px){.refineWrap{padding-inline:13px}}

@@ -2,8 +2,8 @@ import { compose, IMAGE_LIMIT, defaultArt, styles, validArt } from './art.js'
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { blank, restore, save, validate, validModel, validLanguage, filePattern } from './library.js'
-import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
-import { normalizePeople, bookFile, readBook, authorRequest, generatedBook, recoverBook } from './books.js'
+import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor, refinePanel } from './parts.js'
+import { normalizePeople, bookFile, readBook, authorRequest, generatedBook, recoverBook, refineRequest } from './books.js'
 import { example, inspect, templatePanel } from './requests.js'
 import { kinds } from './traces.js'
 import * as views from './views.js'
@@ -102,6 +102,20 @@ function resizeDraft() {
   field.style.height='auto'
   field.style.height=Math.min(136,field.scrollHeight)+'px'
 }
+function editValues() {
+  const form=new FormData($('#edit'))
+  const active=page==='reframe'
+  const tpl={...(active?run.spec:item),pace:Number($('#pace').value),adult:$('#adult').checked}
+  if (!active) tpl.title=form.get('title').trim()
+  for (const key of ['genre','brief','premise','hero','cast','direction']) tpl[key]=form.get(key).trim()
+  tpl.people=normalizePeople(Array.from(document.querySelectorAll('#people .person')).map(person=>{
+    const values=[...person.querySelectorAll('input, textarea')].map(f=>f.value.trim())
+    const [name,appearance,personality,history,voice]=values
+    if (!name) {person.open=true; person.querySelector('input').focus(); throw new Error('people')}
+    return {name,appearance,personality,history,voice}
+  }))
+  return {tpl,active}
+}
 function render(position='keep') {
   close()
   const top = $('.scroll')?.scrollTop || 0
@@ -112,8 +126,9 @@ function render(position='keep') {
     `<div class="scroll">${ideaForm(idea,saved,failedBook?.message)}</div>`
   if (page==='edit'||page==='reframe') {
     const active=page==='reframe'
+    const refine=!active && editing ? `<div class="refineWrap">${refinePanel()}</div>` : ''
     app.innerHTML=heading(active?t('edit.reframeTitle'):editing?t('edit.editTitle'):t('edit.newTitle'))+
-      `<div class="scroll">${editForm(active?{...run.spec,pace:run.pace}:item,active)}</div>
+      `<div class="scroll">${refine}${editForm(active?{...run.spec,pace:run.pace}:item,active)}</div>
       <footer><button class="primary" type="submit" form="edit">${icon('check')}${e(active?t('edit.applyStory'):t('edit.saveBook'))}</button></footer>`
   }
   if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved,inputMode)
@@ -470,6 +485,15 @@ async function action(command) {
     item=base?{...base}:blank()
     return go('edit')
   }
+  if (op==='refine') {
+    if (page!=='info') previous=page
+    recovering=false
+    editing=true
+    item=find(id)
+    go('edit')
+    $('#refineInstruction')?.focus()
+    return
+  }
   if (op==='run') return openRun(db.runs.find(r=>r.id===id))
   if (op==='manage') {
     const r=db.runs.find(s=>s.id===id)
@@ -550,18 +574,22 @@ async function action(command) {
       const values=Object.fromEntries(new FormData($('#profileForm')))
       await transaction(()=>engine.editProfile(run,name,values))
       notify(t('toast.profileSaved'))
+    } else if (op==='refineAI') {
+      const instruction=$('#refineInstruction').value.trim()
+      if (!instruction) {
+        $('#refineInstruction').focus()
+        return notify(t('toast.describeChange'))
+      }
+      const trigger=$('[data-act="refineAI"]')
+      if (trigger) { trigger.disabled=true; trigger.innerHTML=`<span class="spinner"></span>${e(t('activity.refining'))}` }
+      const {tpl}=editValues()
+      const body=refineRequest(tpl,instruction,db.models.text)
+      const refined=await request('refine','chat',body,answer=>generatedBook(answer.text,tpl.adult,tpl.pace,tpl.brief))
+      item={...refined,id:item.id}
+      render('top')
+      notify(t('toast.refined'))
     } else if (op==='saveTemplate') {
-      const form=new FormData($('#edit'))
-      const active=page==='reframe'
-      const tpl={...(active?run.spec:item),pace:Number($('#pace').value),adult:$('#adult').checked}
-      if (!active) tpl.title=form.get('title').trim()
-      for (const key of ['genre','brief','premise','hero','cast','direction']) tpl[key]=form.get(key).trim()
-      tpl.people=normalizePeople(Array.from(document.querySelectorAll('#people .person')).map(person=>{
-        const values=[...person.querySelectorAll('input, textarea')].map(f=>f.value.trim())
-        const [name,appearance,personality,history,voice]=values
-        if (!name) {person.open=true; person.querySelector('input').focus(); throw new Error('people')}
-        return {name,appearance,personality,history,voice}
-      }))
+      const {tpl,active}=editValues()
       if (!tpl.title || !tpl.premise) return notify(t('toast.needTitlePremise'))
       if (active) {
         await transaction(()=>{run.spec=tpl;run.pace=tpl.pace;run.updated=Date.now()})
@@ -642,6 +670,11 @@ async function action(command) {
     else if (message) notify(message)
   } finally {
     busy=false; operation=null; working=''
+    const refineTrigger=$('[data-act="refineAI"]')
+    if (refineTrigger && refineTrigger.disabled) {
+      refineTrigger.disabled=false
+      refineTrigger.innerHTML=icon('sparkle')+e(t('refine.button'))
+    }
     if (page==='generate' && $('#author').hasAttribute('aria-busy')) {
       render()
       if (failedBook) $('#authorError').scrollIntoView({block:'center'})

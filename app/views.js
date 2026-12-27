@@ -55,6 +55,7 @@ export function info(book) {
     <p class="synopsis">${e(book.premise)}</p>
     ${button('start:'+book.id,t('info.start'),'book')}
     ${button('edit:'+book.id,t('info.edit'),'edit','secondary')}
+    ${button('refine:'+book.id,t('info.refine'),'sparkle','secondary')}
     ${book.brief?`<section><h3>${e(t('info.briefTitle'))}</h3><p>${e(book.brief)}</p>
       ${button('variant',t('info.variant'),'retry','text')}</section>`:''}
     ${book.hero?`<section><h3>${e(t('info.heroTitle'))}</h3><p>${e(book.hero)}</p></section>`:''}

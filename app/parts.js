@@ -97,6 +97,17 @@ export function profileEditor(person={}) {
     ${button('dropPerson',t('field.dropPerson'),'trash','text danger')}</div></details>`
 }
 
+export function refinePanel() {
+  return `<section class="panel stack refinePanel">
+    <h3>${e(t('refine.title'))}</h3>
+    <p class="hint">${e(t('refine.hint'))}</p>
+    <label class="field"><span>${e(t('refine.label'))}</span>
+      <textarea id="refineInstruction" maxlength="2000" rows="3" placeholder="${e(t('refine.placeholder'))}"></textarea></label>
+    <button type="button" class="secondary" data-act="refineAI">${icon('sparkle')}${e(t('refine.button'))}</button>
+    <p class="hint">${e(t('refine.note'))}</p>
+  </section>`
+}
+
 export function ideaForm(data,saved,error) {
   return `<form class="stack pad" id="author">
     ${field('idea',t('idea.label'),data.idea,6000,6,t('idea.placeholder'),true)}
