@@ -1,9 +1,11 @@
-import { defaultArt, styles, validArt } from './art.js'
+import { compose, IMAGE_LIMIT, defaultArt, styles, validArt } from './art.js'
 import { beginTrace, openLogs, backFromLogs } from './logview.js'
 import * as engine from './story.js'
 import { blank, restore, save, validate, validModel, filePattern } from './library.js'
 import { button, control, editForm, heading, e, icon, field, ideaForm, profileEditor } from './parts.js'
 import { normalizePeople, bookFile, readBook, authorRequest, generatedBook, recoverBook } from './books.js'
+import { example, inspect, templatePanel } from './requests.js'
+import { kinds } from './traces.js'
 import * as views from './views.js'
 
 const $ = selector => document.querySelector(selector)
@@ -27,7 +29,9 @@ const errors = {
   timeout:'La réponse a pris trop de temps. Vérifie tes crédits avant de réessayer.',
   format:'Réponse du modèle illisible. Réessaie ou change de modèle dans les réglages.',
   hero:'Le narrateur a tenté de jouer ton rôle. Réessaie.',
-  picture:'L’image reçue est illisible.', length:'Réponse trop longue. Essaie un rythme plus court.',
+  picture:'L’image reçue est illisible.', length:'Le modèle a atteint sa limite de réponse.',
+  directorLength:'La description a atteint la limite du modèle de texte. Aucune image n’a été demandée.',
+  directorFormat:'La description reçue est inutilisable. Aucune image n’a été demandée.',
   size:'La réponse ou la requête dépasse la taille permise.',
   archive:'Sauvegarde illisible ou incompatible. La bibliothèque est inchangée.',
   storage:'Échec de l’enregistrement. Vérifie le stockage disponible.',
@@ -45,7 +49,7 @@ let busy=false, idea=emptyIdea(), failedBook=null, recovering=false
 function restoreIdea() {
   try {
     const saved=JSON.parse(localStorage.getItem(ideaKey))
-    if (typeof saved?.idea==='string' && saved.idea.length<=3600 && typeof saved.adult==='boolean' &&
+    if (typeof saved?.idea==='string' && saved.idea.length<=6000 && typeof saved.adult==='boolean' &&
         [0,1,2,3,4].includes(saved.pace)) idea={idea:saved.idea,adult:saved.adult,pace:saved.pace}
   } catch { /* Continue with an in-memory draft. */ }
 }
@@ -61,7 +65,7 @@ function clearIdea() {
   failedBook=null
   try { localStorage.removeItem(ideaKey) } catch { /* Storage is unavailable. */ }
 }
-let inputMode='auto', preview=null
+let inputMode='auto', preview=null, imageSource=null
 const catalog = {}
 const lookups = new Map()
 const find = id => db.templates.find(s=>s.id===id)
@@ -74,6 +78,7 @@ function notify(text) {
 }
 function close() {
   preview=null
+  imageSource=null
   if (sheet.open) sheet.close()
   sheet.replaceChildren()
 }
@@ -115,6 +120,7 @@ function render(position='keep') {
 }
 function go(next,position='top') { page=next; error=''; render(position) }
 function back() {
+  if (review.open) { review.close(); return true }
   if (backFromLogs()) return true
   if (sheet.open) { close(); return true }
   if (busy) { notify('Une opération est en cours.'); return true }
@@ -129,8 +135,9 @@ window.domoliaBack=back
 window.addEventListener('cancel-ai',event=>(lookups.get(event.detail) ?? operation)?.abort())
 function openRun(r) {
   inputMode='auto'
-  run=r; index=r.scenes.length-1
-  if (index && !r.scenes[index].lines.length) index--
+  run=r
+  engine.updateCheckpoint(run)
+  index=engine.replyIndex(run)
   draft=''
   go('chat','bottom')
 }
@@ -150,7 +157,41 @@ function activity(text) {
   working=text
   if (page==='chat') render()
 }
+const review=$('#review')
+const reviewKey='domolia.review'
+function reviewMode() {
+  let mode
+  try { mode=localStorage.getItem(reviewKey) }
+  catch { return 'all' } // Fail closed if saved consent preferences are inaccessible.
+  return mode==='all'?'all':'image'
+}
+function refreshExample() {
+  const kind=$('#requestKind').value
+  const {op,body}=example(kind,db,$('#requestAudience').value==='adult',Number($('#requestPace').value),$('#requestMode').value)
+  $('#variants').hidden=!body
+  $('#requestPace').closest('label').hidden=!['opening','turn','continue','follow','rewrite','next','resume'].includes(kind)
+  $('#requestModeField').hidden=!['turn','rewrite'].includes(kind)
+  $('#requestExample').innerHTML=inspect(op,body)
+}
+async function reviewRequest(kind,op,body) {
+  $('#reviewTitle').textContent=kinds[kind]
+  $('#reviewNote').textContent=kind==='director'
+    ? 'Première étape payante. Le rendu de l’image sera soumis à ton accord séparément.'
+    : 'Cet appel sera facturé si tu confirmes. Annuler empêche cet envoi uniquement.'
+  $('#reviewBody').innerHTML=inspect(op,body)
+  $('#reviewBody').scrollTop=0
+  review.returnValue=''
+  review.showModal()
+  await new Promise(resolve=>review.addEventListener('close',resolve,{once:true}))
+  $('#reviewBody').replaceChildren()
+  if (review.returnValue!=='send') throw new Error('declined')
+}
+$('#decline').onclick=()=>review.close()
+$('#approve').onclick=()=>review.close('send')
+
 async function request(kind, op, body, accept=value=>value) {
+  // Review the same object passed to the bridge. Declined calls never enter the journal.
+  if (op==='chat' && reviewMode()==='all') await reviewRequest(kind,op,body)
   const trace=beginTrace(kind,op,body)
   try {
     const value=await api(op,body,operation.signal,trace.progress)
@@ -204,9 +245,10 @@ async function recap() {
     result=>transaction(()=>engine.finishScene(run,result.text)))
 }
 async function send(input) {
-  if (run.pending) return recap()
-  if (index!==run.scenes.length-1) return
-  const firstReply=run.scenes[index].lines.length+(input?1:0)
+  if (index<engine.replyIndex(run)) return
+  // Save a successful checkpoint before narration so retries cannot pay for it twice.
+  if (run.pending) await recap()
+  const firstReply=engine.last(run).lines.length+(input?1:0)
   activity('Le narrateur écrit…')
   if (input) {
     $('.thread').insertAdjacentHTML('beforeend',`<div class="line mine"><div class="bubble"><span class="by">Moi</span><span class="speech">${e(input)}</span></div></div>`)
@@ -215,6 +257,7 @@ async function send(input) {
   const turn=await request('turn','chat',engine.narratorRequest(run,input,db.models.text,inputMode),
     result=>engine.readTurn(result.text,run))
   await transaction(()=>engine.applyTurn(run,input,turn,inputMode))
+  index=run.scenes.length-1
   draft=''
   inputMode='auto'
   working=''
@@ -222,7 +265,6 @@ async function send(input) {
   // Keep the start of a long reply in view, especially at the reading preset.
   const first=$('.thread').querySelectorAll('[data-line]')[firstReply]
   first?.scrollIntoView({block:'start'})
-  if (run.pending) await recap()
 }
 async function rewrite() {
   const alt=engine.alternative(run,selected)
@@ -245,12 +287,78 @@ function showAlternative(result) {
     ${button('acceptRewrite','Utiliser cette version','check')}
     ${button('close','Garder la précédente','','secondary')}</div>`)
 }
-async function illustrate() {
+function imageContext() {
+  const lines=run.scenes[index].lines
+  const anchor=lines.findIndex(line=>line.id===selected)
+  if (anchor<0) return ''
+  const passage=lines.slice(0,anchor+1).reverse()
+  return `<details class="panel passage"><summary>Comparer avec le passage</summary>
+    <p class="hint">Ligne sélectionnée, puis répliques précédentes. Cet extrait n’est pas ajouté au prompt.</p>
+    ${passage.map(l=>`<p><b>${e(l.speaker)}</b><br>${e(l.text)}</p>`).join('')}</details>`
+}
+
+function imageEditor(source={},reason='') {
+  imageSource=source
+  show(`<form id="manualImage" class="inspector"><div class="stack imageFields"><h2>${source.description?'Valider le prompt':'Décrire l’image'}</h2>
+    ${reason?`<p role="alert">${e(reason)}</p>`:''}
+    <p class="hint">Le style enregistré et les champs ci-dessous seront envoyés à ${e(db.models.image)}.</p>
+    ${imageContext()}
+    ${field('description','Description visuelle',source.description,3000,4,'Sujet, geste, décor, lumière…',true)}
+    ${field('imageDetails','Détails à conserver',source.details,3000,3,'Traits, vêtements, objets, positions…')}
+    ${field('imageShot','Cadrage',source.shot,3000,2,'Point de vue, composition…')}
+    <div id="imagePreview" class="stack"></div>
+    <p class="hint">Le prompt sera conservé avec l’image sur cet appareil et inclus dans ta sauvegarde.</p></div>
+    <div class="imageActions"><small id="imageCount" role="status"></small>
+    <button class="primary" type="submit">${icon('image')}Valider et générer l’image</button>
+    ${button('close','Annuler','','text')}</div></form>`,'imageDialog')
+  updateImage()
+}
+function updateImage() {
+  const prompt=$('#description').value.trim()
+  const shot=$('#imageShot').value.trim()
+  const details=$('#imageDetails').value.trim()
+  const unchanged=details===(imageSource.details || '') && (details!=='' || prompt===imageSource.description)
+  const identities=unchanged?imageSource.identities:[]
+  const plan=prompt?compose({prompt,shot,details,identities},db.models.image,run.spec.adult,db.art):null
+  const view=$('#imagePreview')
+  const expanded=[...view.querySelectorAll('details')].map(d=>d.open)
+  view.innerHTML=plan?.payload?inspect('image',plan.payload):''
+  view.querySelectorAll('details').forEach((d,i)=>{if (i<expanded.length) d.open=expanded[i]})
+  const count=$('#imageCount')
+  count.classList.toggle('danger',!!plan?.overflow)
+  count.textContent=plan?.overflow?`Retire ${plan.overflow} caractère${plan.overflow>1?'s':''} · ${plan.length} / ${IMAGE_LIMIT}`:
+    (plan?`${plan.length} / ${IMAGE_LIMIT} · `:'')+'Une image payante · Sans appel de texte'
+  $('#manualImage button[type=submit]').disabled=!plan?.payload
+  return plan?.payload?plan:null
+}
+function viewPicture(file) {
+  const picture=run.scenes[index].pictures.find(p=>p.file===file)
+  if (!picture) return
+  selected=picture.anchor
+  show(`<img src="pictures/${file}" alt="Illustration agrandie">
+    <div class="stack">
+    ${saved?`<p class="hint">L’original sera conservé. ${picture.description?'Réutilise le prompt avec tes réglages actuels ou prépare une nouvelle description.':'Cette image n’a pas de prompt enregistré. Prépare un nouveau prompt à partir du passage.'}</p>
+      ${picture.description?button('reuse:'+file,'Relancer avec ce prompt','retry'):''}
+      ${button('illustrate','Nouveau prompt · texte payant','feather','secondary')}`:
+      button('connect','Connecter OpenUncensored','key')}
+    </div>`,'zoom')
+}
+async function prepareIllustration(current,anchor) {
+  activity('Composition de la scène…')
+  try {
+    return await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
+      result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art,run,current))
+  } catch (problem) {
+    // The journal retains the original provider error. Only adjust the UI at this stage.
+    if (problem.message==='length') throw new Error('directorLength')
+    if (['empty','format'].includes(problem.message)) throw new Error('directorFormat')
+    throw problem
+  }
+}
+async function illustrate({payload,reference}) {
   const current=run.scenes[index]
   const anchor=selected
-  activity('Composition de la scène…')
-  const {payload,reference}=await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
-    result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art))
+  if (!current.lines.some(line=>line.id===anchor)) throw new Error('anchor')
   activity('Illustration en cours…')
   const {file}=await request('image','image',payload,result=>{
     if (!filePattern.test(result.file)) throw new Error('picture')
@@ -268,13 +376,14 @@ function selectLine(id) {
   if (!line) return
   const person=line.role==='story' && engine.fold(line.speaker)!=='narrateur'
   show(`<div class="stack"><h2>${e(person?line.speaker:scene.title)}</h2>
-    <p class="quote">${e(line.text.slice(0,175))}${line.text.length>175?'…':''}</p>
+    <p class="quote">${e(line.text.slice(0,400))}${line.text.length>400?'…':''}</p>
     ${person?button('profile','Fiche du personnage','edit','secondary'):''}
     ${saved && index===run.scenes.length-1 && engine.alternative(run,id)?
       button('revision','Autre version de la réponse','retry','secondary'):''}
     ${button('connect','Style visuel · '+styles[(db.art ?? defaultArt).preset][0],'settings','text')}
-    <p>La composition utilise toute cette scène, en privilégiant ce moment. Un appel de texte et une image seront facturés par OpenUncensored.</p>
-    ${saved?button('illustrate','Générer une image','image'):button('connect','Connecter OpenUncensored','key')}</div>`)
+    <p>Le modèle de texte prépare le prompt pour ce passage. Cet appel est payant. Tu pourras modifier le prompt avant de commander l’image.</p>
+    ${saved?button('illustrate','Préparer le prompt','feather')+button('describeImage','Décrire l’image moi-même','edit','text'):
+      button('connect','Connecter OpenUncensored','key')}</div>`)
 }
 async function checkKey() {
   status={text:'Vérification en cours…'}
@@ -303,10 +412,22 @@ async function action(command) {
     $('#draft').placeholder=views.inputHints[id]
     return $('#draft').focus()
   }
+  if (op==='requests') {
+    show(templatePanel(reviewMode()))
+    return refreshExample()
+  }
+  if (op==='describeImage') return imageEditor()
+  if (op==='reuse') {
+    const source=run.scenes[index].pictures.find(p=>p.file===id && p.anchor===selected)
+    if (source?.description) imageEditor(source)
+    return
+  }
+  const plan=op==='manualImage'?updateImage():null
+  if (op==='manualImage' && !plan) return $('#description').focus()
   if (op==='revision') {
     return show(`<div class="stack"><h2>Autre version</h2>
       <p>La dernière réponse sera réécrite en entier. Tu pourras comparer avant de la remplacer. Un appel de texte sera facturé.</p>
-      ${field('revision','Indication facultative','',500,3,'Ex. Elle me connaît bien, elle peut me contredire franchement.')}
+      ${field('revision','Indication facultative','',1500,3,'Ex. Elle me connaît bien, elle peut me contredire franchement.')}
       ${button('rewrite','Proposer une autre réponse','retry')}</div>`)
   }
   if (op==='catalog') return refreshCatalog()
@@ -358,17 +479,19 @@ async function action(command) {
     return show(`<form id="profileForm" class="stack"><h2>${e(name)}</h2>
       <p class="hint">Tes indications priment sur les résumés dans cette histoire. Elles guideront les prochaines réponses et illustrations.</p>
       ${memory?'<p>'+e(memory.state)+'</p>':''}
-      ${Object.entries(engine.profileFields).map(([key,label])=>field(key,label,profile[key],900,3,'À définir…')).join('')}
+      ${Object.entries(engine.profileFields).map(([key,label])=>field(key,label,profile[key],1800,3,'À définir…')).join('')}
       <button class="primary" type="submit">${icon('check')}Enregistrer la fiche</button></form>`)
   }
   if (op==='rhythm') return show(views.rhythmPanel(run.pace))
-  if (op==='journal') return show(views.journal(run,index))
-  if (op==='zoom' && filePattern.test(id)) return show(`<img src="pictures/${id}" alt="Illustration agrandie">`,'zoom')
+  if (op==='journal') return show(views.journal(run,index,saved))
+  if (op==='endScene') return confirmAction('Terminer la scène ?','Un appel de texte payant résumera cet échange. Tu pourras ensuite répondre ou continuer.','recap','Résumer et terminer')
+  if (op==='skipSummary') return confirmAction('Continuer sans résumé ?','Tout le dialogue restera consultable. Le narrateur reprendra avec la mémoire précédente et les quatre dernières lignes.','skipCheckpoint','Continuer sans résumé')
+  if (op==='zoom' && filePattern.test(id)) return viewPicture(id)
   if (op==='clear') return confirmAction('Effacer la clé ?','Tes histoires restent sur ce téléphone.','clearOK','Effacer la clé')
   if (op==='import') return confirmAction('Restaurer la bibliothèque ?','Cette opération remplacera tes histoires, scénarios et réglages de modèles. Ta clé restera en place.','importOK','Choisir une sauvegarde')
   busy=true
   operation=new AbortController()
-  let picture, bookReply, replacement
+  let picture, bookReply, replacement, directionFailure, prepared
   error=''
   try {
     if (op==='authorKey'||op==='write'||op==='writeSimple') {
@@ -379,17 +502,12 @@ async function action(command) {
         return render()
       }
       if (!idea.idea.trim()) return notify('Décris ton idée en quelques mots.')
-      failedBook=null
       const form=$('#author')
       for (const element of form.elements) element.disabled=true
       form.setAttribute('aria-busy','true')
       form.insertAdjacentHTML('beforeend',`<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>Écriture · Journal IA</b><small data-live-trace>Préparation…</small></button>${control('stop','close','Annuler la demande','plain')}</div>`)
       form.querySelector('.work').scrollIntoView()
-      const body=authorRequest(idea.idea,idea.adult,db.models.text)
-      if (op==='writeSimple') {
-        body.stream=false
-        delete body.response_format
-      }
+      const body=authorRequest(idea.idea,idea.adult,db.models.text,op==='writeSimple')
       const t=await request('book','chat',body,answer=>{
         bookReply=answer.text
         return generatedBook(bookReply,idea.adult,idea.pace,idea.idea)
@@ -406,7 +524,6 @@ async function action(command) {
         run=chosen
       })
       render('bottom')
-      if (run.pending) await recap()
     } else if (op==='exportBook') {
       await api('bookOut',{document:bookFile(item)})
       notify('Livre exporté en JSON.')
@@ -488,10 +605,11 @@ async function action(command) {
       render(); notify(op==='pace'?'Rythme mis à jour.':'Faits enregistrés.')
     } else if (op==='scene') {
       index=Number(id); render('top')
-      if (!run.scenes[index].lines.length && saved) await send('')
     } else if (op==='continue'||op==='send') await send(op==='send'?draft.trim():'')
     else if (op==='recap') await recap()
-    else if (op==='illustrate') picture=await illustrate()
+    else if (op==='skipCheckpoint') await transaction(()=>engine.skipCheckpoint(run))
+    else if (op==='illustrate') prepared=await prepareIllustration(run.scenes[index],selected)
+    else if (op==='manualImage') picture=await illustrate(plan)
     else if (op==='export') {
       await api('export',{library:db})
       notify('Bibliothèque exportée, sans la clé API.')
@@ -504,11 +622,13 @@ async function action(command) {
       fromChat=false; go('home'); notify('Bibliothèque restaurée.')
     }
   } catch (problem) {
-    const message=problem.message==='cancel'?'':describe(problem)
+    const message=['declined','cancel'].includes(problem.message)?'':describe(problem)
     if (page==='generate' && (op==='write'||op==='writeSimple') && message) {
       const reason=({book:'Le modèle n’a pas fourni un livre complet.',people:'Les fiches de personnages sont incomplètes ou en double.',
         length:'La réponse a atteint la limite de génération du modèle.'})[problem.message] || message
       failedBook={message:reason,raw:bookReply}
+    } else if (op==='illustrate' && ['directorLength','directorFormat'].includes(problem.message) && !$('#logs').open) {
+      directionFailure=message
     } else if (page==='chat') error=message
     else if (message) notify(message)
   } finally {
@@ -520,6 +640,9 @@ async function action(command) {
     if (page==='chat') {
       render()
       if (replacement) showAlternative(replacement)
+      if (directionFailure) imageEditor({},directionFailure)
+      if (prepared) imageEditor(prepared.reference)
+      if (plan && !picture) imageEditor(plan.reference,error || 'Envoi interrompu. Vérifie le journal IA avant de réessayer.')
       if (picture) {
         const image=app.querySelector(`[data-act="zoom:${picture}"]`)
         image?.scrollIntoView({block:'center'})
@@ -532,6 +655,12 @@ document.addEventListener('toggle',({target})=>{
   if (target.open && target.querySelector('#models') && saved && (!catalog.text || !catalog.image)) refreshCatalog()
 },true)
 document.addEventListener('change',({target})=>{
+  if (target.id==='reviewMode') {
+    try { localStorage.setItem(reviewKey,target.value) }
+    catch { target.value=reviewMode(); notify(errors.storage) }
+    return
+  }
+  if (target.matches('#sheet .inspector select')) return refreshExample()
   if (!target.matches('[data-model]')) return
   const custom=$('#'+target.id+'Id')
   custom.closest('div').hidden=!!target.value
@@ -539,10 +668,11 @@ document.addEventListener('change',({target})=>{
 })
 document.addEventListener('submit', event=>{
   event.preventDefault()
-  const op={author:'write',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
+  const op={author:'write',manualImage:'manualImage',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
   if (op) action(op)
 })
 document.addEventListener('input', ({target})=>{
+  if (target.closest('#manualImage') && !busy) return updateImage()
   if (target.closest('#author') && !busy) {
     rememberIdea()
     if (target.id==='idea' && failedBook) {

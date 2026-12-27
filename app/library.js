@@ -1,5 +1,9 @@
 import { defaultArt, validArt, validIdentities } from './art.js'
-import { newId, models, profileFields, inputModes } from './story.js'
+import { newId, models, profileFields, inputModes,
+  MAX_SCENE_LINES, MAX_CHARACTERS, MAX_CHANGES, MAX_CHANGE_CHARS, MAX_SUMMARY,
+  MAX_CAST_APPEARANCE, MAX_CAST_STATE, MAX_THREADS, MAX_THREAD_CHARS,
+  MAX_PROFILES, MAX_PROFILE_FIELD, MAX_NOTES, MAX_LINE_CHARS,
+  MAX_BRIEF, MAX_PREMISE, MAX_HERO, MAX_CAST, MAX_DIRECTION } from './story.js'
 
 export const blank = () => ({id: newId(), title:'', genre:'', premise:'', hero:'', cast:'', direction:'', brief:'', pace:2, adult:false})
 export const initial = () => ({version:1, templates:[], runs:[], models:{...models}, art:{...defaultArt}})
@@ -8,15 +12,15 @@ const idPattern = /^[0-9a-f-]{36}$/
 const string = (s, limit) => typeof s === 'string' && s.length <= limit
 const pace = n => Number.isInteger(n) && n >= 0 && n <= 4
 export const validModel = s => string(s, 120) && /^[a-zA-Z0-9._:/-]+$/.test(s)
-const validProfiles = values => Array.isArray(values) && values.length <= 24 && values.every(p =>
-  string(p.name,60) && Object.keys(profileFields).every(f=>string(p[f],900)))
+const validProfiles = values => Array.isArray(values) && values.length <= MAX_PROFILES && values.every(p =>
+  string(p.name,60) && Object.keys(profileFields).every(f=>string(p[f],MAX_PROFILE_FIELD)))
 const validSpec = s => (s.people === undefined || (validProfiles(s.people) && s.people.length<=12)) && string(s.title,90) && s.title.trim() && string(s.genre,40) &&
-  string(s.premise,4800) && string(s.hero,1800) && string(s.cast,4500) && string(s.direction,2200) &&
-  (s.brief === undefined || string(s.brief,3600)) && pace(s.pace) && typeof s.adult === 'boolean'
+  string(s.premise,MAX_PREMISE) && string(s.hero,MAX_HERO) && string(s.cast,MAX_CAST) && string(s.direction,MAX_DIRECTION) &&
+  (s.brief === undefined || string(s.brief,MAX_BRIEF)) && pace(s.pace) && typeof s.adult === 'boolean'
 function validScene(s) {
   const m = s.memory
   const progress = p => Number.isSafeInteger(p.continues) && p.continues >= 0 &&
-    Array.isArray(p.changes) && p.changes.length <= 3 && p.changes.every(t=>string(t,240))
+    Array.isArray(p.changes) && p.changes.length <= MAX_CHANGES && p.changes.every(t=>string(t,MAX_CHANGE_CHARS))
   if (s.progress !== undefined && !progress(s.progress)) return false
   if (s.lastTurn !== undefined) {
     const {offset,title,before}=s.lastTurn
@@ -24,14 +28,16 @@ function validScene(s) {
     const reply=s.lines.slice(offset+(s.lines[offset].role==='player'?1:0))
     if (!reply[0]?.turnStart || reply.some((l,i)=>l.role!=='story' || (i>0 && l.turnStart))) return false
   }
-  return string(s.title,90) && string(m.summary,3000) && Array.isArray(m.cast) && m.cast.length <= 32 &&
-    m.cast.every(c => string(c.name,60) && string(c.appearance,900) && string(c.state,450)) &&
-    Array.isArray(m.threads) && m.threads.length <= 8 && m.threads.every(t => string(t,260)) &&
-    Array.isArray(s.lines) && s.lines.length <= 120 && s.lines.every(l => idPattern.test(l.id) &&
+  return string(s.title,90) && string(m.summary,MAX_SUMMARY) && Array.isArray(m.cast) && m.cast.length <= MAX_CHARACTERS &&
+    m.cast.every(c => string(c.name,60) && string(c.appearance,MAX_CAST_APPEARANCE) && string(c.state,MAX_CAST_STATE)) &&
+    Array.isArray(m.threads) && m.threads.length <= MAX_THREADS && m.threads.every(t => string(t,MAX_THREAD_CHARS)) &&
+    Array.isArray(s.lines) && s.lines.length <= MAX_SCENE_LINES+40 && s.lines.every(l => idPattern.test(l.id) &&
       ['story','player'].includes(l.role) && (l.turnStart===undefined || typeof l.turnStart==='boolean') &&
-      (l.mode===undefined || (typeof l.mode==='string' && Object.hasOwn(inputModes,l.mode))) && string(l.text,3000) && string(l.speaker,60)) &&
+      (l.mode===undefined || (typeof l.mode==='string' && Object.hasOwn(inputModes,l.mode))) && string(l.text,MAX_LINE_CHARS) && string(l.speaker,60)) &&
     Array.isArray(s.pictures) && s.pictures.every(p => filePattern.test(p.file) &&
-      (p.shot === undefined || string(p.shot,200)) && (p.identities === undefined || validIdentities(p.identities)) &&
+      (p.description === undefined || string(p.description,3000)) &&
+      (p.details === undefined || string(p.details,3000)) &&
+      (p.shot === undefined || string(p.shot,3000)) && (p.identities === undefined || validIdentities(p.identities)) &&
       s.lines.some(l => l.id === p.anchor)) &&
     (s.next === undefined || string(s.next,90))
 }
@@ -42,7 +48,7 @@ export function validate(data) {
     if (data.version === 1 && (data.art === undefined || validArt(data.art)) && validModel(data.models.text) && validModel(data.models.image) &&
         Array.isArray(data.templates) && data.templates.every(t => unique(t.id) && validSpec(t) && !t.opening) &&
         Array.isArray(data.runs) && data.runs.every(r => unique(r.id) && validSpec(r.spec) && validProfiles(r.profiles) &&
-          typeof r.pending === 'boolean' && Number.isFinite(r.updated) && pace(r.pace) && string(r.notes,1800) &&
+          typeof r.pending === 'boolean' && Number.isFinite(r.updated) && pace(r.pace) && string(r.notes,MAX_NOTES) &&
           Array.isArray(r.scenes) && r.scenes.length > 0 && r.scenes.every(validScene) &&
           (!r.pending || r.scenes.at(-1).next))) return data
   } catch { /* Corrupted or incompatible save. */ }

@@ -126,8 +126,9 @@ dialog h2{padding-right:36px;overflow-wrap:anywhere}
 dialog .sheetClose{position:absolute;right:10px;top:17px;color:var(--mute)}
 dialog .field textarea,dialog .slider,dialog .secondary{background:var(--bg)}
 dialog .secondary{border:1px solid var(--line)}
-dialog.zoom{padding:0;margin:auto;background:#000;overflow:hidden;max-height:98vh;border-radius:10px}
-.zoom img{width:100%;display:block;object-fit:contain;max-height:98vh}
+dialog.zoom{padding:0;margin:auto;background:#000;overflow:auto;max-height:98vh;border-radius:10px}
+.zoom img{width:100%;display:block;object-fit:contain;max-height:70vh}
+.zoom .stack{background:var(--paper);padding:16px;gap:12px}
 .zoom .sheetClose{color:white;background:#000a;border-radius:50%}
 .quote{font:18px/1.5 var(--serif);color:var(--ink);padding-left:12px;border-left:2px solid var(--gold)}
 .sceneList{display:flex;flex-direction:column;max-height:36vh;overflow:auto}
@@ -191,3 +192,31 @@ dialog.zoom{padding:0;margin:auto;background:#000;overflow:hidden;max-height:98v
 .modes [aria-pressed=true]{color:var(--gold);background:#efbd8114;border-color:#efbd8159}
 #authorError:empty{display:none}
 #author[aria-busy=true] :disabled{opacity:.6}
+
+/* Request templates and pre-send review */
+.inspector,.inspector .stack{gap:13px;min-width:0}
+.inspector [hidden]{display:none}
+.inspector .row .field{min-width:0;flex:1}
+.inspector select,.inspector details{background:var(--bg);text-overflow:ellipsis}
+.inspector details{padding:14px}
+.inspector summary{gap:8px;font-size:14px}
+.inspector details[open] summary,.destination strong{color:var(--gold)}
+.inspector pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:14px/1.55 system-ui,sans-serif;margin:12px 0 0}
+.inspector .rawBody pre{font:13px/1.5 monospace}
+.destination{overflow-wrap:anywhere}
+.destination small{display:block;margin-top:3px}
+#review[open]{display:flex;flex-direction:column;gap:14px;padding-block:20px}
+#review h2{padding:0}
+#reviewBody{overflow:auto;overscroll-behavior:contain}
+#review .row button{flex:auto}
+
+dialog.imageDialog{padding:0;overflow:hidden}
+.imageDialog .sheetClose{z-index:1}
+#manualImage{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
+.imageFields{padding:27px 21px 14px;overflow:auto;overscroll-behavior:contain}
+.imageActions{display:grid;gap:6px;padding:10px 21px 5px;text-align:center;border-top:1px solid var(--line)}
+.imageActions .primary:disabled{opacity:.5}
+@media(max-height:500px){dialog.imageDialog{overflow:auto}#manualImage{max-height:none}.imageFields{overflow:visible}}
+
+.passage p{font-size:14px;margin-top:12px;user-select:text}
+.passage p:nth-of-type(2){color:var(--ink);border-left:2px solid var(--gold);padding-left:12px}

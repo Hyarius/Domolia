@@ -10,6 +10,10 @@ export const phases = {
   validate:'Validation du résultat', success:'Terminé', error:'Échec', cancel:'Annulé', interrupted:'Interrompu'
 }
 const routes = {textModels:'/models?available=true',imageModels:'/images/models',credits:'/credits', chat:'/chat/completions',image:'/images/generations'}
+export function endpoint(op) {
+  if (!Object.hasOwn(routes,op)) throw new Error('trace')
+  return {method:op==='chat'||op==='image'?'POST':'GET', path:'/v1'+routes[op]}
+}
 const STORE='domolia.trace.v1'
 const LIMIT=50
 const MAX_TEXT=65536
@@ -65,7 +69,7 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
   function begin(kind, op, body) {
     if (!Object.hasOwn(kinds,kind) || !Object.hasOwn(routes,op)) throw new Error('trace')
     const entry={id:crypto.randomUUID(), kind, start:now(), state:'active', stage:'queue',
-      method:op==='chat'||op==='image'?'POST':'GET', path:'/v1'+routes[op], model:compact(body.model||''),
+      ...endpoint(op), model:compact(body.model||''),
       stream:body.stream===true, elapsed:0, events:[{stage:'queue',ms:0}], headers:{},
       request:op==='credits'?'Aucun corps de requête':bodyText(body)}
     records.unshift(entry)

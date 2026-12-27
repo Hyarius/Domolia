@@ -52,20 +52,20 @@ export function slider(value) {
     <p id="paceHint">${rhythms[value][1]}</p></section>`
 }
 export function editForm(t, active=false) {
-  const premise=field('premise','Situation de départ',t.premise,4800,4,'Où commence ton histoire ?',true)
+  const premise=field('premise','Situation de départ',t.premise,9000,4,'Où commence ton histoire ?',true)
   const briefFirst=active||!!t.brief
   return `<form id="edit" class="pad stack">
     ${active?'<p class="hint">Les corrections s’appliquent aux prochaines réponses de cette histoire. Le livre d’origine et les messages déjà lus restent inchangés.</p>':field('title','Titre',t.title,90,0,'Le nom de ton histoire',true)}
     ${briefFirst?'':premise}
-    <div>${field('brief','Mon idée de départ',t.brief||'',3600,4,'Les règles de ton univers, le ton et ce que tu veux absolument garder…')}
+    <div>${field('brief','Mon idée de départ',t.brief||'',6000,4,'Les règles de ton univers, le ton et ce que tu veux absolument garder…')}
     <p class="hint">Ce texte est transmis tel quel à chaque tour et reste prioritaire sur les ajouts de l’IA.</p></div>
     ${briefFirst?premise:''}
-    ${field('hero','Mon personnage',t.hero,1800,3,'Identité, apparence, rôle…')}
+    ${field('hero','Mon personnage',t.hero,4000,3,'Identité, apparence, rôle…')}
     ${field('genre','Genre',t.genre,40,0,'Polar, romance, fantasy…')}
-    ${field('cast','Liens, secrets et contexte supplémentaire',t.cast,4500,4,'Noms, apparences, liens, motivations…')}
+    ${field('cast','Liens, secrets et contexte supplémentaire',t.cast,9000,4,'Noms, apparences, liens, motivations…')}
     <div><h3>Personnages préparés</h3><div id="people">${(t.people||[]).map(profileEditor).join('')}</div>
       ${button('addPerson','Ajouter un personnage','plus','text')}</div>
-    ${field('direction','Consignes au narrateur',t.direction,2200,3,'Style, rebondissements souhaités, sujets à éviter…')}
+    ${field('direction','Consignes au narrateur',t.direction,4500,3,'Style, rebondissements souhaités, sujets à éviter…')}
     ${slider(t.pace)}
     <label class="toggle"><input id="adult" type="checkbox" ${t.adult?'checked':''}>
       <span><b>Fiction adulte · 18+</b><small>Je confirme avoir 18 ans ou plus. Intimité entre adultes fictifs consentants uniquement.</small></span></label>
@@ -91,13 +91,13 @@ export function profileEditor(person={}) {
   const prefix='c'+crypto.randomUUID()
   const labels={name:'Nom',...profileFields}
   return `<details class="panel person" ${person.name?'':'open'}><summary>${e(person.name||'Nouveau personnage')}</summary>
-    <div class="stack">${Object.entries(labels).map(([key,label])=>field(prefix+key,label,person[key]||'',key==='name'?60:900,key==='name'?0:2)).join('')}
+    <div class="stack">${Object.entries(labels).map(([key,label])=>field(prefix+key,label,person[key]||'',key==='name'?60:1800,key==='name'?0:2)).join('')}
     ${button('dropPerson','Retirer le personnage','trash','text danger')}</div></details>`
 }
 
 export function ideaForm(data,saved,error) {
   return `<form class="stack pad" id="author">
-    ${field('idea','Ton idée en quelques mots',data.idea,3600,6,'Ex. Je me réveille sur un bateau sans équipage. Ma sœur disparue me parle à la radio. Ambiance polar des années 80.',true)}
+    ${field('idea','Ton idée en quelques mots',data.idea,6000,6,'Ex. Je me réveille sur un bateau sans équipage. Ma sœur disparue me parle à la radio. Ambiance polar des années 80.',true)}
     ${slider(data.pace)}
     <label class="toggle"><input id="adult" type="checkbox" ${data.adult?'checked':''}><span><b>Fiction adulte · 18+</b>
     <small>Je confirme avoir 18 ans ou plus. Uniquement entre adultes fictifs consentants.</small></span></label>
