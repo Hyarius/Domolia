@@ -18,6 +18,7 @@ export function normalizePeople(people) {
     return result
   })
 }
+const reservedPeople = name => ['narrateur','narrator','moi','you','me','toi','héros','hero','joueur','player','tu','the player','the hero'].includes(fold(name))
 
 // Public file format deliberately excludes private credentials, playthroughs and app-local IDs.
 export function bookFile(spec) {
@@ -105,23 +106,29 @@ function proposal(raw) {
   const b=root.book ?? root
   if (!b || typeof b!=='object' || Array.isArray(b)) throw new Error('book')
   return {
-    title:b.title ?? b.titre, genre:b.genre, premise:b.premise ?? b.situation ?? b.synopsis,
-    hero:b.hero ?? b.protagonist ?? b.heros ?? b['héros'], cast:b.cast ?? b.context ?? b.contexte,
-    direction:b.direction ?? b.instructions ?? b.consignes, people:b.people ?? b.characters ?? b.personnages ?? []
+    title:b.title ?? b.titre, genre:b.genre,
+    premise:b.premise ?? b.situation ?? b.synopsis ?? b.setting ?? b.world,
+    hero:b.hero ?? b.protagonist ?? b.heros ?? b['héros'],
+    cast:b.cast ?? b.context ?? b.contexte ?? b.relationships ?? b.background,
+    direction:b.direction ?? b.instructions ?? b.consignes ?? b.guidance,
+    people:b.people ?? b.characters ?? b.personnages ?? []
   }
 }
 function character(p) {
-  return {name:prose(p?.name ?? p?.nom),appearance:prose(p?.appearance ?? p?.apparence),
-    history:prose(p?.history ?? p?.histoire),personality:prose(p?.personality ?? p?.['personnalité']),
-    voice:prose(p?.voice ?? p?.voix)}
+  return {name:prose(p?.name ?? p?.nom),
+    appearance:prose(p?.appearance ?? p?.apparence ?? p?.look ?? p?.looks),
+    history:prose(p?.history ?? p?.histoire ?? p?.backstory ?? p?.background),
+    personality:prose(p?.personality ?? p?.['personnalité'] ?? p?.traits ?? p?.temperament),
+    voice:prose(p?.voice ?? p?.voix ?? p?.speech ?? p?.speakingStyle)}
 }
 export function generatedBook(raw, adult, pace, brief='') {
   const b=proposal(raw)
   if (!Array.isArray(b.people)) throw new Error('people')
   const genre=prose(b.genre)
   const direction=prose(b.direction)
+  const people=b.people.map(character).filter(person=>!reservedPeople(person.name))
   const book={adult,pace,brief,title:prose(b.title),premise:prose(b.premise),hero:prose(b.hero),
-    genre:genre.length<=40?genre:'',cast:prose(b.cast),people:b.people.map(character),
+    genre:genre.length<=40?genre:'',cast:prose(b.cast),people,
     direction:genre.length<=40?direction:[genre,direction].filter(Boolean).join('\n')}
   // No model-supplied settings, IDs, player brief or opening transcript are trusted.
   return readBook({format:'domolia.book', version:1, book})

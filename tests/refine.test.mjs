@@ -53,6 +53,28 @@ test('English refinement prompts use English while instruction can be in any lan
   assert.match(system, /requestedChanges may be written in any language/)
 })
 
+test('English book aliases parse and a player entry in the supporting cast is ignored', () => {
+  const raw = JSON.stringify({
+    title: 'The Island', genre: 'Mystery', setting: 'A foggy rock.', protagonist: 'Cartographer',
+    relationships: 'A debt.', guidance: 'Slow tension.',
+    characters: [
+      { name: 'Ada', look: 'Red coat', backstory: 'Doctor', temperament: 'Sharp', speech: 'Calm' },
+      { name: 'You', look: 'Player duplicate' }
+    ]
+  })
+  const generated = generatedBook(raw, false, 2, 'Reader brief')
+  assert.equal(generated.title, 'The Island')
+  assert.equal(generated.premise, 'A foggy rock.')
+  assert.equal(generated.hero, 'Cartographer')
+  assert.equal(generated.cast, 'A debt.')
+  assert.equal(generated.direction, 'Slow tension.')
+  assert.deepEqual(generated.people.map(person => person.name), ['Ada'])
+  assert.equal(generated.people[0].appearance, 'Red coat')
+  assert.equal(generated.people[0].history, 'Doctor')
+  assert.equal(generated.people[0].personality, 'Sharp')
+  assert.equal(generated.people[0].voice, 'Calm')
+})
+
 test('refinement validates the instruction and protects reader settings in the applied result', () => {
   const current = book()
   for (const instruction of ['', '   ', null, 'x'.repeat(MAX_REFINE + 1)])

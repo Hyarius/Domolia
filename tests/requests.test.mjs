@@ -19,7 +19,8 @@ test('all journal operations have offline templates without reading any saved st
       assert.match(html,/Aucun corps/)
     } else {
       assert.ok(html.includes('Corps JSON complet'))
-      assert.equal(body.model,op==='image'?db.models.image:db.models.text)
+      const expected=op==='image'?db.models.image:['book','simple','refine'].includes(kind)?db.models.book:db.models.text
+      assert.equal(body.model,expected)
     }
   }
 })
@@ -28,7 +29,7 @@ test('book variants, narrative branches, input modes and checkpoint data use pro
   const db=initial()
   const request=(kind,pace=2)=>example(kind,db,true,pace,'speech').body
   for (const kind of ['book','simple']) {
-    assert.deepEqual(request(kind),authorRequest('{{idée}}',true,db.models.text,kind==='simple'))
+    assert.deepEqual(request(kind),authorRequest('{{idée}}',true,db.models.book,kind==='simple'))
   }
   const cue=kind=>JSON.parse(request(kind).messages.at(-1).content)
   assert.equal(new Set(['opening','turn','continue','follow','next','resume'].map(k=>cue(k).instruction)).size,6)
@@ -41,6 +42,14 @@ test('book variants, narrative branches, input modes and checkpoint data use pro
   assert.deepEqual(request('turn').messages.map(m=>m.role),['system','user','assistant','user','assistant','user'])
   assert.match(request('turn',4).messages[0].content,/550 words/)
   assert.match(request('turn',0).messages[0].content,/50 words/)
+})
+
+test('book creation and editing use their own JSON-capable model',()=>{
+  const db={...initial(),models:{text:'roleplay-model',image:'painter',book:'book-writer'}}
+  for (const kind of ['book','simple','refine'])
+    assert.equal(example(kind,db).body.model,'book-writer')
+  assert.equal(example('turn',db).body.model,'roleplay-model')
+  assert.equal(example('image',db).body.model,'painter')
 })
 
 test('illustration instructions respect the selected moment, style and audience',()=>{

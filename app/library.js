@@ -49,6 +49,7 @@ export function validate(data) {
     const unique = id => idPattern.test(id) && !ids.has(id) && ids.add(id)
     if (data.version === 1 && (data.language === undefined || validLanguage(data.language)) &&
         (data.art === undefined || validArt(data.art)) && validModel(data.models.text) && validModel(data.models.image) &&
+        (data.models.book === undefined || validModel(data.models.book)) &&
         Array.isArray(data.templates) && data.templates.every(t => unique(t.id) && validSpec(t) && !t.opening) &&
         Array.isArray(data.runs) && data.runs.every(r => unique(r.id) && validSpec(r.spec) && validProfiles(r.profiles) &&
           typeof r.pending === 'boolean' && Number.isFinite(r.updated) && pace(r.pace) && string(r.notes,MAX_NOTES) &&

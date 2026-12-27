@@ -2,7 +2,7 @@ import { replyObject as object } from './replies.js'
 import { adultDrawing, visualStyle, references, compose, portraitsFor, directedDetails, remainingSpace } from './art.js'
 import { t, getLanguage } from './i18n.js'
 
-export const models = { text: 'deepseek', image: 'chroma' }
+export const models = { text: 'deepseek', image: 'chroma', book: 'deepseek' }
 const rhythmPrompts = [
   'Give ONE short beat, at most 50 words total across all lines. Prefer a single spoken line when someone is addressed; add a brief narrator line only if an action matters. Stop at the first opportunity to react.',
   'One reply can stand alone. Use up to three short lines, at most 80 words total. Stop when it is the player’s turn.',

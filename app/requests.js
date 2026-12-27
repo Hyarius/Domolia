@@ -15,14 +15,15 @@ for (const key of templateKeys)
 export function example(kind, {models,art}, adult=false, pace=2, mode='auto') {
   const chat=body=>({op:'chat',body})
   if (['credits','textModels','imageModels'].includes(kind)) return {op:kind}
-  if (kind==='book'||kind==='simple') return chat(authorRequest(t('placeholder.idea'),adult,models.text,kind==='simple'))
+  const bookModel=models.book ?? models.text
+  if (kind==='book'||kind==='simple') return chat(authorRequest(t('placeholder.idea'),adult,bookModel,kind==='simple'))
   if (kind==='refine') {
     const person={name:t('placeholder.name'),appearance:t('placeholder.appearance'),personality:t('placeholder.personality'),
       history:t('placeholder.history'),voice:t('placeholder.voice')}
     const book={title:t('placeholder.title'),genre:t('placeholder.genre'),brief:t('placeholder.brief'),
       premise:t('placeholder.premise'),hero:t('placeholder.hero'),cast:t('placeholder.cast'),
       direction:t('placeholder.direction'),pace,adult,people:[person]}
-    return chat(refineRequest(book,t('placeholder.bookChange'),models.text))
+    return chat(refineRequest(book,t('placeholder.bookChange'),bookModel))
   }
   if (kind==='image'||kind==='manual') {
     const data={shot:t('placeholder.shot'),prompt:kind==='image'?t('placeholder.generatedDescription'):t('placeholder.myDescription'),

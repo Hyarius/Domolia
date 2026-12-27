@@ -69,8 +69,9 @@ const fallback = {
     'qwen4-35b-a3b-uncensored','muse-glimmer-1.5-30b-uncensored','inkling-2-small-uncensored'],
   image:['z-image-turbo','qwen-image','qwen-image-3-uncensored','hidream-o1-dev','juggernaut-xl','wai-illustrious','noobai-xl']
 }
+fallback.book = fallback.text
 export function modelOptions(key, value, ids=fallback[key]) {
-  const values = new Set([models[key], ...ids, value])
+  const values = new Set([models[key], ...(ids ?? []), value])
   return [...values].filter(Boolean).map(id=>
     `<option value="${e(id)}" ${id===value?'selected':''}>${e(id)}</option>`).join('') +
     `<option value="" ${value?'':'selected'}>${e(t('settings.modelOther'))}</option>`
@@ -146,10 +147,12 @@ export function settings(db, saved, status, back, catalog={}, update={}) {
     ${button('logs',t('settings.logs'),'list','secondary')}
     ${button('requests',t('settings.requests'),'pages','secondary')}
     <details class="panel"><summary>${e(t('settings.modelsTitle'))}</summary><form id="models" class="stack">
+      ${picker('book',t('settings.bookModel'),db.models.book || models.book,catalog.book ?? catalog.text)}
       ${picker('text',t('settings.textModel'),db.models.text,catalog.text)}
       ${picker('image',t('settings.imageModel'),db.models.image,catalog.image)}
       <div><p class="hint" id="catalog" role="status">${catalog.text && catalog.image?e(t('settings.catalogLoaded')):e(t('settings.catalogLocal')+(saved?'':t('settings.catalogConnect')))}</p>
       ${saved?button('catalog',t('settings.refreshLists'),'retry','text'):''}</div>
+      <p class="hint">${e(t('settings.modelJsonHint'))}</p>
       <button type="submit" class="secondary">${e(t('settings.saveModels'))}</button>
       ${button('defaults',t('settings.defaultModels'),'','text')}</form></details>
     <section class="panel stack"><h3>${e(t('settings.styleTitle'))}</h3>

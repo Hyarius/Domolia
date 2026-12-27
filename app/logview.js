@@ -13,7 +13,7 @@ const time=r=>new Date(r.start).toLocaleString(locale(),{month:'short',day:'nume
 const amount=r=>r.chars?t('units.chars',{n:r.chars.toLocaleString(locale())}):r.bytes?size(r.bytes):''
 const summary=r=>[phases[running(r)?r.stage:r.state],seconds(elapsed(r)),amount(r)].filter(Boolean).join(' · ')
 const link=(op,label,cls='text')=>`<button type="button" class="${cls}" data-log="${op}">${label}</button>`
-const stepKeys=['cancel','dns','connect','network','tls','timeout','book','people','format','length','upstream','incomplete',
+const stepKeys=['cancel','dns','connect','network','tls','timeout','book','modelJson','people','format','length','upstream','incomplete',
   'http401','http402','http429','storage']
 const label=r=>r.kind==='director' && r.error==='length'
   ? t('step.directorStopped')

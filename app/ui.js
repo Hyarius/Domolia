@@ -208,17 +208,39 @@ async function reviewRequest(kind,op,body) {
 $('#decline').onclick=()=>review.close()
 $('#approve').onclick=()=>review.close('send')
 
+function unstructuredBookStream(text) {
+  let view=String(text ?? '').trimStart()
+  if (!view) return false
+  if (view.startsWith('<think')) {
+    const close=view.indexOf('</think')
+    if (close<0) return false
+    view=view.slice(close+8).trimStart()
+  }
+  const start=view.search(/[{\[]/)
+  return view.length>512 && (start<0 || start>512)
+}
 async function request(kind, op, body, accept=value=>value) {
   // Review the same object passed to the bridge. Declined calls never enter the journal.
   if (op==='chat' && reviewMode()==='all') await reviewRequest(kind,op,body)
   const trace=beginTrace(kind,op,body)
+  let invalidBook=false
+  const progress=event=>{
+    trace.progress(event)
+    if (!invalidBook && (kind==='book'||kind==='refine') && event?.stage==='receiving' &&
+        typeof event.text==='string' && unstructuredBookStream(event.text)) {
+      invalidBook=true
+      operation.abort()
+    }
+  }
   try {
-    const value=await api(op,body,operation.signal,trace.progress)
+    const value=await api(op,body,operation.signal,progress)
+    if (invalidBook) throw new Error('modelJson')
     trace.received(value)
     const result=await accept(value)
     trace.end()
     return result
   } catch (problem) {
+    if (invalidBook) { trace.end('modelJson'); throw new Error('modelJson') }
     trace.end(problem.message || 'unknown')
     throw problem
   }
@@ -245,7 +267,9 @@ async function refreshCatalog() {
       if (!ids.length) throw new Error('format')
       if (button.isConnected) {
         catalog[key]=ids
+        if (key==='text') catalog.book=ids
         updatePicker(key,$('#'+key).value)
+        if (key==='text' && $('#book')) updatePicker('book',$('#book').value)
       }
       trace.end()
       return true
@@ -539,7 +563,7 @@ async function action(command) {
       form.setAttribute('aria-busy','true')
       form.insertAdjacentHTML('beforeend',`<div class="work monitor"><span class="spinner"></span><button type="button" data-act="liveLog"><b>${e(t('activity.bookMonitor'))}</b><small data-live-trace>${e(t('activity.preparing'))}</small></button>${control('stop','close',t('activity.cancelRequest'),'plain')}</div>`)
       form.querySelector('.work').scrollIntoView()
-      const body=authorRequest(idea.idea,idea.adult,db.models.text,op==='writeSimple')
+      const body=authorRequest(idea.idea,idea.adult,db.models.book || engine.models.book,op==='writeSimple')
       const tpl=await request('book','chat',body,answer=>{
         bookReply=answer.text
         return generatedBook(bookReply,idea.adult,idea.pace,idea.idea)
@@ -583,7 +607,7 @@ async function action(command) {
       const trigger=$('[data-act="refineAI"]')
       if (trigger) { trigger.disabled=true; trigger.innerHTML=`<span class="spinner"></span>${e(t('activity.refining'))}` }
       const {tpl}=editValues()
-      const body=refineRequest(tpl,instruction,db.models.text)
+      const body=refineRequest(tpl,instruction,db.models.book || engine.models.book)
       const refined=await request('refine','chat',body,answer=>generatedBook(answer.text,tpl.adult,tpl.pace,tpl.brief))
       item={...refined,id:item.id}
       render('top')
@@ -615,10 +639,10 @@ async function action(command) {
     else if (op==='clearOK') {saved=(await api('clear')).saved; status={}; render()}
     else if (op==='saveModels'||op==='defaults') {
       const chosen=key=>$('#'+key).value || $('#'+key+'Id').value.trim()
-      const pair=op==='defaults'?{...engine.models}:{text:chosen('text'),image:chosen('image')}
-      if (!validModel(pair.text)||!validModel(pair.image)) return notify(t('toast.invalidModel'))
+      const pair=op==='defaults'?{...engine.models}:{text:chosen('text'),image:chosen('image'),book:chosen('book')}
+      if (!validModel(pair.text)||!validModel(pair.image)||!validModel(pair.book)) return notify(t('toast.invalidModel'))
       await transaction(()=>{db.models=pair})
-      for (const key of ['text','image']) {
+      for (const key of ['book','text','image']) {
         updatePicker(key,pair[key])
         $('#'+key+'Id').value=''
       }
@@ -764,6 +788,7 @@ async function init() {
   try {
     db=await restore()
     if (!db.language) db.language='fr'
+    if (!db.models.book) db.models.book=engine.models.book
     applyLanguage(db.language)
     restoreIdea()
     render()

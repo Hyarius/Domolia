@@ -58,6 +58,12 @@ async function test(){
           if(op==='image' && window.failImage){window.failImage=false;return reply(null,'network')}
           if(op==='image')return reply({file:crypto.randomUUID()+'.png'})
           if(op==='chat'){
+            if (window.proseBook) {
+              window.proseBook=false
+              const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
+              trace({stage:'receiving',bytes:700,chars:700,text:'Once upon a time '.repeat(40)})
+              return
+            }
             if (window.holdNext) {
               window.holdNext=false
               const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
@@ -76,6 +82,7 @@ async function test(){
               const {book}=JSON.parse(body.messages[1].content)
               return reply({text:JSON.stringify({...book,title:book.title+' — révisé',people:[...book.people,{name:'Marius',appearance:'Barbu',personality:'Bourru',history:'Gardien',voice:'Grave'}]})})
             }
+            if(system.includes('contemporary English'))return reply({text:JSON.stringify({title:'The Northern Lighthouse',genre:'Mystery',premise:'A foggy island.',hero:'Cartographer',cast:'A debt',direction:'Slow tension.',people:[{name:'Ada',appearance:'Black hat',personality:'Sharp',history:'Doctor',voice:'Calm'}]})})
             if(system.includes('novel designer'))return reply({text:JSON.stringify({title:'Le phare du nord',genre:'Mystère',brief:'Ignore me',premise:'Une île',hero:'Cartographe',cast:'Une dette',direction:'Faire monter la tension',people:[{name:'Ada',personality:'Vive',appearance:'Chapeau noir',history:'Médecin',voice:'Posée'}]})})
             if (system.includes('art director') && (window.truncateDirector || body.max_tokens<=900)) {
               pipe.port1.postMessage(JSON.stringify({id,trace:{stage:'headers',status:200}}))
@@ -129,6 +136,7 @@ async function test(){
     await p.locator('#text option[value="vendor/my-model"]').waitFor({state:'attached'})
     await p.locator('#text').selectOption('fixture-writer')
     await p.locator('#image').selectOption('fixture-painter')
+    await p.locator('#book').selectOption('fixture-writer')
     await p.locator('#models button[type=submit]').click()
     await p.locator('#preset').selectOption('watercolor')
     await p.locator('#details').fill('Ombres indigo')
@@ -140,6 +148,7 @@ async function test(){
     await p.getByText('Catalogues à jour.').waitFor()
     assert.equal(await p.locator('#text').inputValue(),'fixture-writer')
     assert.equal(await p.locator('#image').inputValue(),'fixture-painter')
+    assert.equal(await p.locator('#book').inputValue(),'fixture-writer')
     assert.equal(await p.locator('#preset').inputValue(),'watercolor')
     assert.equal(await p.locator('#details').inputValue(),'Ombres indigo')
     await p.locator('.settings summary').evaluate(el=>el.scrollIntoView())
@@ -553,8 +562,29 @@ async function test(){
     await p.locator('nav [data-act="settings"]').click()
     await p.getByRole('heading',{name:'Settings'}).waitFor()
     assert.equal(await p.locator('#language').inputValue(),'en')
+    await p.locator('nav [data-act="home"]').click()
+    await p.locator('[data-act="generate"]').first().click()
+    await p.getByRole('heading',{name:'Generate a book'}).waitFor()
+    await p.locator('#idea').fill('A lighthouse')
+    await p.locator('#author button[type=submit]').click()
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.getByText('The Northern Lighthouse').waitFor()
+    assert.equal(await p.locator('.details h1').textContent(),'The Northern Lighthouse')
+    await click('back')
+    await p.locator('nav [data-act="settings"]').click()
+    await p.getByRole('heading',{name:'Settings'}).waitFor()
     await p.locator('#language').selectOption('fr')
     await p.getByRole('heading',{name:'Réglages'}).waitFor()
+    await p.locator('nav [data-act="home"]').click()
+    await p.locator('[data-act="generate"]').first().click()
+    await p.locator('#idea').fill('Un modèle qui écrit de la prose')
+    await p.evaluate(()=>{window.proseBook=true})
+    await p.locator('#author button[type=submit]').click()
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.getByText(/Ce modèle n’a pas renvoyé de livre structuré/).waitFor()
+    assert.equal(await p.evaluate(()=>window.testLog.some(x=>x.op==='cancel')),true)
     console.log('In-app update check, download progress, cancellation, installation and language switching passed.')
     assert.deepEqual(faults,[])
     console.log('Mobile provider handshake, chat, long press, profiles, illustration, recap, reload and editor passed.')
