@@ -1,12 +1,20 @@
+import { t } from './i18n.js'
+
 // Device-wide settings are separate from portable books and playthroughs.
-export const styles = {
-  ink: ['Roman graphique', 'Graphic novel, expressive ink contours, broad gouache shadows, subtle paper grain'],
-  watercolor: ['Aquarelle', 'Transparent watercolor washes, lost edges, luminous paper whites, delicate pencil detail'],
-  anime: ['Anime', 'Hand-drawn anime frame, crisp linework, cel shading, layered painted backgrounds'],
-  manga: ['Manga noir et blanc', 'Monochrome manga, varied brush lines, deep blacks, fine screentones, white highlights'],
-  painting: ['Peinture numérique', 'Digital oil painting, textured brushwork, atmospheric perspective, sculpted light'],
-  cinema: ['Cinéma', 'Cinematic film still, natural proportions, motivated lighting, fine 35mm grain'],
-  custom: ['Style libre', '']
+const stylePrompts = {
+  ink: 'Graphic novel, expressive ink contours, broad gouache shadows, subtle paper grain',
+  watercolor: 'Transparent watercolor washes, lost edges, luminous paper whites, delicate pencil detail',
+  anime: 'Hand-drawn anime frame, crisp linework, cel shading, layered painted backgrounds',
+  manga: 'Monochrome manga, varied brush lines, deep blacks, fine screentones, white highlights',
+  painting: 'Digital oil painting, textured brushwork, atmospheric perspective, sculpted light',
+  cinema: 'Cinematic film still, natural proportions, motivated lighting, fine 35mm grain',
+  custom: ''
+}
+export const styles = {}
+for (const [id, prompt] of Object.entries(stylePrompts)) {
+  const entry = [null, prompt]
+  Object.defineProperty(entry, 0, { enumerable: true, get: () => t(`style.${id}`) })
+  styles[id] = entry
 }
 export const defaultArt = {preset:'ink', details:''}
 export const validArt = art => !!art && typeof art.preset === 'string' && Object.hasOwn(styles,art.preset) &&

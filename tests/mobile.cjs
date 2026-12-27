@@ -10,7 +10,7 @@ const server=http.createServer((request,response)=>{
     response.setHeader('content-type','image/png')
     return response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X/pC0wAAAABJRU5ErkJggg==','base64'))
   }
-  if (!/^[a-z]+\.(html|js|css|webp)$/.test(filename)) {response.writeHead(404);return response.end()}
+  if (!/^[a-z0-9]+\.(html|js|css|webp)$/.test(filename)) {response.writeHead(404);return response.end()}
   response.setHeader('content-type',({'html':'text/html','js':'text/javascript','css':'text/css','webp':'image/webp'})[filename.split('.')[1]])
   response.end(fs.readFileSync(path.join(root,filename)))
 })
@@ -34,6 +34,24 @@ async function test(){
           const reply=(value,error)=>pipe.port1.postMessage(JSON.stringify({id,value,error}))
           if(op==='status')return reply({saved:!!localStorage.mock})
           if(op==='key'){localStorage.mock='true';return reply({saved:true})}
+          if(op==='language')return reply({})
+          if(op==='version')return reply({packageName:'fr.domolia.story',versionCode:41,versionName:'0.1.41',channel:'dev-latest'})
+          if(op==='updateCheck'){
+            const latest={versionCode:42,versionName:'0.1.42',sha256:'a'.repeat(64),apkName:'Domolia.apk',size:1000,downloadUrl:'https://github.com/Hyarius/Domolia/releases/download/dev-latest/Domolia.apk'}
+            return reply({channel:'dev-latest',current:{versionCode:41,versionName:'0.1.41'},latest,available:window.updateAvailable!==false})
+          }
+          if(op==='updateDownload'){
+            const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
+            if (window.holdUpdate) {
+              window.holdUpdate=false
+              trace({stage:'download',received:500,total:1000})
+              window.finishUpdate=()=>{trace({stage:'download',received:1000,total:1000});reply({versionCode:body.versionCode})}
+              return
+            }
+            trace({stage:'download',received:1000,total:1000})
+            return reply({versionCode:body.versionCode})
+          }
+          if(op==='updateInstall')return reply({status:'installed'})
           if(op==='textModels')return reply({ids:['fixture-writer','fixture-writer','invalid id']})
           if(op==='imageModels')return reply({ids:['fixture-painter']})
           if(op==='credits')return reply({balance:4.7})
@@ -492,6 +510,38 @@ async function test(){
     assert.deepEqual(await paid(),Array(2).fill({op:'image',body:approved}))
     assert.equal(await pictures.count(),3)
     console.log('Offline templates, review cancellation, payload equality, image retries and persistence passed.')
+    await click('home');await click('settings')
+    await p.locator('#updates').waitFor()
+    await p.getByText('Version installée : 0.1.41 (build 41)').waitFor()
+    await click('updateCheck')
+    await p.getByText('Version 0.1.42 disponible (build 42).').waitFor()
+    await shot('21-update-available')
+    await p.evaluate(()=>{window.holdUpdate=true})
+    await click('updateApply')
+    await p.getByText(/Téléchargement… 50 %/).waitFor()
+    await shot('22-update-download')
+    await click('updateCancel')
+    await p.getByText('Mise à jour annulée.').waitFor()
+    await click('updateApply')
+    await p.getByText('Mise à jour installée. Relance Domolia si l’application ne redémarre pas.').waitFor()
+    const updateOps=await p.evaluate(()=>window.testLog.filter(x=>x.op.startsWith('update')).map(x=>x.op))
+    assert.deepEqual(updateOps,['updateCheck','updateDownload','updateDownload','updateInstall'])
+    await p.evaluate(()=>{window.updateAvailable=false})
+    await click('updateCheck')
+    await p.getByText('Domolia est à jour.').waitFor()
+    await p.locator('#language').selectOption('en')
+    await p.getByRole('heading',{name:'Settings'}).waitFor()
+    await p.getByText('Domolia is up to date.').waitFor()
+    await p.getByText('Installed version: 0.1.41 (build 41)').waitFor()
+    assert.equal(await p.locator('html').getAttribute('lang'),'en')
+    await shot('23-settings-en')
+    await p.reload()
+    await p.locator('nav [data-act="settings"]').click()
+    await p.getByRole('heading',{name:'Settings'}).waitFor()
+    assert.equal(await p.locator('#language').inputValue(),'en')
+    await p.locator('#language').selectOption('fr')
+    await p.getByRole('heading',{name:'Réglages'}).waitFor()
+    console.log('In-app update check, download progress, cancellation, installation and language switching passed.')
     assert.deepEqual(faults,[])
     console.log('Mobile provider handshake, chat, long press, profiles, illustration, recap, reload and editor passed.')
   } finally {await browser.close()}

@@ -6,11 +6,13 @@ import { newId, models, profileFields, inputModes,
   MAX_BRIEF, MAX_PREMISE, MAX_HERO, MAX_CAST, MAX_DIRECTION } from './story.js'
 
 export const blank = () => ({id: newId(), title:'', genre:'', premise:'', hero:'', cast:'', direction:'', brief:'', pace:2, adult:false})
-export const initial = () => ({version:1, templates:[], runs:[], models:{...models}, art:{...defaultArt}})
+export const languages = ['fr', 'en']
+export const initial = () => ({version:1, language:'fr', templates:[], runs:[], models:{...models}, art:{...defaultArt}})
 export const filePattern = /^[0-9a-f-]{36}[.](png|jpeg|webp)$/
 const idPattern = /^[0-9a-f-]{36}$/
 const string = (s, limit) => typeof s === 'string' && s.length <= limit
 const pace = n => Number.isInteger(n) && n >= 0 && n <= 4
+export const validLanguage = value => languages.includes(value)
 export const validModel = s => string(s, 120) && /^[a-zA-Z0-9._:/-]+$/.test(s)
 const validProfiles = values => Array.isArray(values) && values.length <= MAX_PROFILES && values.every(p =>
   string(p.name,60) && Object.keys(profileFields).every(f=>string(p[f],MAX_PROFILE_FIELD)))
@@ -45,7 +47,8 @@ export function validate(data) {
   try {
     const ids = new Set()
     const unique = id => idPattern.test(id) && !ids.has(id) && ids.add(id)
-    if (data.version === 1 && (data.art === undefined || validArt(data.art)) && validModel(data.models.text) && validModel(data.models.image) &&
+    if (data.version === 1 && (data.language === undefined || validLanguage(data.language)) &&
+        (data.art === undefined || validArt(data.art)) && validModel(data.models.text) && validModel(data.models.image) &&
         Array.isArray(data.templates) && data.templates.every(t => unique(t.id) && validSpec(t) && !t.opening) &&
         Array.isArray(data.runs) && data.runs.every(r => unique(r.id) && validSpec(r.spec) && validProfiles(r.profiles) &&
           typeof r.pending === 'boolean' && Number.isFinite(r.updated) && pace(r.pace) && string(r.notes,MAX_NOTES) &&
