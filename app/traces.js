@@ -2,7 +2,7 @@ import { t } from './i18n.js'
 
 // Only compact, allowlisted diagnostics survive a WebView restart. Bodies are session-only.
 export const kinds = {}
-for (const key of ['textModels','imageModels','credits','book','refine','turn','recap','director','image'])
+for (const key of ['textModels','imageModels','credits','book','refine','turn','recap','director','layout','verify','image'])
   Object.defineProperty(kinds, key, { enumerable: true, get: () => t(`kind.${key}`) })
 export const phases = {}
 for (const key of ['queue','connect','upload','waiting','headers','receiving','decode','validate','success','error','cancel','interrupted'])

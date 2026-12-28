@@ -5,6 +5,7 @@ const stylePrompts = {
   ink: 'Graphic novel, expressive ink contours, broad gouache shadows, subtle paper grain',
   watercolor: 'Transparent watercolor washes, lost edges, luminous paper whites, delicate pencil detail',
   anime: 'Hand-drawn anime frame, crisp linework, cel shading, layered painted backgrounds',
+  hentai: 'Hentai anime illustration, voluptuous expressive anatomy, glossy highlights, rich detailed shading, vivid faces and eyes, bold linework',
   manga: 'Monochrome manga, varied brush lines, deep blacks, fine screentones, white highlights',
   painting: 'Digital oil painting, textured brushwork, atmospheric perspective, sculpted light',
   cinema: 'Cinematic film still, natural proportions, motivated lighting, fine 35mm grain',
@@ -69,7 +70,7 @@ export const placeholderPrompt = value => {
 }
 
 export function adultDrawing(adult, art=defaultArt) {
-  return adult && ['ink','watercolor','anime','manga','painting'].includes(art.preset)
+  return adult && ['ink','watercolor','anime','hentai','manga','painting'].includes(art.preset)
 }
 
 export const IMAGE_LIMIT=1500
@@ -107,9 +108,11 @@ export function directedDetails(data, portraits) {
   return details.filter(Boolean).join('\n')
 }
 
-function imagePrefix(adult,art) {
+function imagePrefix(adult,art=defaultArt) {
   const safety = !adult ? 'General audience, fully clothed.' : adultDrawing(adult,art)
-    ? 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Keep the stated clothing and natural pose.'
+    ? art.preset==='hentai'
+      ? 'Stylized non-photorealistic illustration, explicit erotic hentai style. Consenting fictional adults 18+ only. Render the established pose, nudity and sensual expression faithfully; no censor bars, mosaic, invented clothing, covering props or crops hiding the scene.'
+      : 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Render the established clothing or nudity faithfully with a sensual, expressive pose; do not censor with invented clothing, props, shadows or crops.'
     : 'Consenting fictional adults 18+ only. No photorealistic nudity.'
   return [visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
 }

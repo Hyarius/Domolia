@@ -240,7 +240,7 @@ function unstructuredJsonStream(text) {
   const start=view.search(/[{\[]/)
   return view.length>512 && (start<0 || start>512)
 }
-const jsonErrorKinds={book:'modelJson',refine:'modelJson',recap:'storyJson',turn:'storyJson',director:'modelJson'}
+const jsonErrorKinds={book:'modelJson',refine:'modelJson',recap:'storyJson',turn:'storyJson',director:'modelJson',layout:'storyJson',verify:'storyJson'}
 async function request(kind, op, body, accept=value=>value) {
   // Review the same object passed to the bridge. Declined calls never enter the journal.
   if (op==='chat' && reviewMode()==='all') await reviewRequest(kind,op,body)
@@ -411,12 +411,22 @@ function viewPicture(file) {
 async function prepareIllustration(current,anchor) {
   activity(t('activity.compose'))
   try {
-    return await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
-      result=>engine.illustrationPlan(result.text,imageModel(),run.spec.adult,db.art,run,current,imageOptions()))
+    const direction=await request('director','chat',
+      engine.directorRequest(run,current,anchor,db.models.text,db.art),
+      result=>engine.readDirection(result.text))
+    activity(t('activity.layout'))
+    const layout=await request('layout','chat',
+      engine.layoutRequest(run,current,anchor,direction,db.models.text),
+      result=>engine.readLayout(result.text))
+    activity(t('activity.verify'))
+    const verified=await request('verify','chat',
+      engine.verifyRequest(run,current,anchor,direction,layout,db.models.text,db.art),
+      result=>engine.readDirection(result.text))
+    return engine.illustrationPlan(JSON.stringify(verified),imageModel(),run.spec.adult,db.art,run,current,imageOptions())
   } catch (problem) {
     // The journal retains the original provider error. Only adjust the UI at this stage.
     if (problem.message==='length') throw new Error('directorLength')
-    if (['empty','format','modelJson'].includes(problem.message)) throw new Error('directorFormat')
+    if (['empty','format','modelJson','storyJson'].includes(problem.message)) throw new Error('directorFormat')
     throw problem
   }
 }

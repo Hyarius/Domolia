@@ -1,12 +1,12 @@
 import { compose } from './art.js'
 import { authorRequest, refineRequest } from './books.js'
 import { e } from './parts.js'
-import { begin, scene, rhythms, inputModes, narratorRequest, directorRequest, recapRequest } from './story.js'
+import { begin, scene, rhythms, inputModes, narratorRequest, directorRequest, layoutRequest, verifyRequest, recapRequest } from './story.js'
 import { endpoint } from './traces.js'
 import { t } from './i18n.js'
 
 const templateKeys = ['book','refine','simple','opening','turn','continue','follow','rewrite','next','resume','recap',
-  'checkpoint','director','image','novelai','manual','credits','textModels','imageModels']
+  'checkpoint','director','layout','verify','image','novelai','manual','credits','textModels','imageModels']
 export const templates = {}
 for (const key of templateKeys)
   Object.defineProperty(templates, key, { enumerable: true, get: () => t(`template.${key}`) })
@@ -51,7 +51,14 @@ export function example(kind, {models,art,novelai}, adult=false, pace=2, mode='a
     {id:'2',role:'player',text:t('placeholder.previousAction'),mode},
     {id:'3',role:'story',speaker:person.name,text:t('placeholder.line')}
   ]
-  if (kind==='director') {
+  if (kind==='director'||kind==='layout'||kind==='verify') {
+    const direction={shot:t('placeholder.shot'),prompt:t('placeholder.generatedDescription'),
+      continuity:t('placeholder.visibleDetails'),identities:[{name:person.name,look:t('placeholder.traits')}]}
+    const layout={camera:t('placeholder.camera'),focus:t('placeholder.layoutFocus'),
+      placements:[{subject:t('placeholder.subject'),position:t('placeholder.position'),
+        pose:t('placeholder.pose'),facing:t('placeholder.facing')}]}
+    if (kind==='layout') return chat(layoutRequest(run,current,'3',direction,models.text))
+    if (kind==='verify') return chat(verifyRequest(run,current,'3',direction,layout,models.text,art))
     current.pictures=[{anchor:'1',shot:t('placeholder.previousShot'),identities:[{name:person.name,look:t('placeholder.illustratedTraits')}]}]
     return chat(directorRequest(run,current,'3',models.text,art))
   }

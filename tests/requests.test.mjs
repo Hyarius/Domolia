@@ -44,6 +44,20 @@ test('book variants, narrative branches, input modes and checkpoint data use pro
   assert.match(request('turn',0).messages[0].content,/50 words/)
 })
 
+test('image pipeline templates expose direction, placement and verification data',()=>{
+  const db=initial()
+  const layout=example('layout',db).body
+  const verify=example('verify',db).body
+  assert.equal(layout.stream,true)
+  assert.equal(layout.max_tokens,640)
+  assert.ok(JSON.parse(layout.messages[1].content).direction.prompt)
+  assert.equal(verify.stream,true)
+  assert.equal(verify.max_tokens,3072)
+  const input=JSON.parse(verify.messages[1].content)
+  assert.ok(input.direction.prompt)
+  assert.ok(input.layout.camera)
+})
+
 test('book creation and editing use their own JSON-capable model',()=>{
   const db={...initial(),models:{text:'roleplay-model',image:'painter',book:'book-writer'}}
   for (const kind of ['book','simple','refine'])
