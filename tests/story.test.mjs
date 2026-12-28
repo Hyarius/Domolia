@@ -263,7 +263,7 @@ test('technical cuts carry the immediate action, real scene breaks start from th
   assert.equal(request().recentProgress,undefined)
 })
 
-import { styles, visualStyle } from '../app/art.js'
+import { styles, visualStyle, compose } from '../app/art.js'
 test('the chosen style reaches both image stages without altering the book or forcing the default',()=>{
   const run=start(), selected=engine.last(run), anchor=selected.lines[1].id
   for (const preset of Object.keys(styles)) {
@@ -378,7 +378,7 @@ test('adult hentai style is explicit, non-photorealistic and remains consenting 
   const art={preset:'hentai',details:'Red lace, candlelight'}
   const image=engine.pictureRequest(JSON.stringify({prompt:'Alma kneels on the bed, nude, blushing.',shot:'Close-up.'}),'painter',true,art)
   assert.match(image.prompt,/Hentai anime illustration/)
-  assert.match(image.prompt,/explicit erotic hentai style/)
+  assert.match(image.prompt,/explicit uncensored hentai style/)
   assert.match(image.prompt,/non-photorealistic illustration/)
   assert.match(image.prompt,/Consenting fictional adults 18\+ only/)
   assert.match(image.prompt,/no censor bars, mosaic/)
@@ -388,6 +388,18 @@ test('adult hentai style is explicit, non-photorealistic and remains consenting 
   const general=engine.pictureRequest(JSON.stringify({prompt:'Alma waves.'}),'painter',false,art)
   assert.match(general.prompt,/General audience, fully clothed/)
   assert.doesNotMatch(general.prompt,/censor bars/)
+})
+
+test('anime image models receive their recommended quality trigger prefixes',()=>{
+  const data={prompt:'Alma smiles.',shot:'Close-up.'}
+  const wai=compose(data,'wai-illustrious',false,{preset:'hentai',details:''})
+  assert.match(wai.payload.prompt,/^masterpiece, best quality, Hentai anime illustration/)
+  const pony=compose(data,'pony-diffusion-v6',false,{preset:'anime',details:''})
+  assert.match(pony.payload.prompt,/^score_9, score_8_up, score_7_up, Hand-drawn anime frame/)
+  const noobai=compose(data,'noobai-xl',false,{preset:'hentai',details:''})
+  assert.match(noobai.payload.prompt,/^masterpiece, best quality, /)
+  const plain=compose(data,'chroma',false,{preset:'anime',details:''})
+  assert.doesNotMatch(plain.payload.prompt,/^(?:masterpiece|score_9)/)
 })
 
 test('director has a separate completion budget at all reading speeds',()=>{

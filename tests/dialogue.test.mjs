@@ -45,6 +45,19 @@ test('English narrator prompt uses English format examples and the same craft ru
   assert.match(prompt, /The word budget applies to the whole reply, all lines combined/)
 })
 
+test('adult narrator explicitly writes consensual explicit scenes instead of fading to black',()=>{
+  const run = engine.begin({...template(), adult: true})
+  const prompt = system(run)
+  assert.match(prompt, /Adult fiction for consenting fictional adults aged 18 or over/)
+  assert.match(prompt, /Explicit sexual content is wanted/)
+  assert.match(prompt, /do not fade to black, skip, summarize or soften/)
+  assert.match(prompt, /write explicit sexual content directly and concretely/)
+  assert.match(prompt, /avoid clinical inventories.*euphemism, fade-to-black and abrupt cuts/)
+  assert.match(prompt, /hero's observable anatomy and physical reactions/)
+  assert.match(prompt, /without choosing new actions, desires or consent for the hero/)
+  assert.match(prompt, /Never sexualize minors/)
+})
+
 test('speaker label variants collapse onto the existing identity without merging distinct names', () => {
   const run = engine.begin(template())
   engine.applyTurn(run, '', {

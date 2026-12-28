@@ -109,7 +109,7 @@ const jsonResponse = (system, data, model, maxTokens, temp) => ({
   ]
 })
 const policy = adult => adult
-  ? 'Mature themes, including consensual intimacy between fictional adults aged 18 or over, are allowed when appropriate to the scenario. Respect all player limits. Never sexualize minors or involve real people in intimate fiction.'
+  ? `Adult fiction for consenting fictional adults aged 18 or over. Explicit sexual content is wanted when the reader's action, the scenario or the established tone moves there. Write nudity, foreplay, sexual acts, arousal, bodily reactions, sounds, fluids and dirty talk directly and vividly in the moment: do not fade to black, skip, summarize or soften them into vague euphemism. Respect clearly stated player limits and refusals. In adult scenes the narrator may describe the hero's observable anatomy and physical reactions when they directly follow from the player's chosen action or established facts, without choosing new actions, desires or consent for the hero. Never sexualize minors, involve real people in intimate fiction or depict non-consensual sexual acts.`
   : 'Keep the story suitable for a general audience. No explicit sexual material.'
 export const profileFields = {}
 for (const field of ['appearance', 'personality', 'history', 'voice'])
@@ -229,11 +229,13 @@ function replyRules(voice) {
 - Speaker names are stable and exact: reuse the identical name every time for the same person. Never switch between a name and a description (for example "L'imperméable" then "Femme à l'imperméable"). Give a new speaking character a clear first name immediately, or one short stable label, and reuse it exactly.`
 }
 
-const dialogueCraft = `Dialogue and scene craft:
+const dialogueCraft = adult => `Dialogue and scene craft:
 - Answer the player's latest action first and specifically. If the hero speaks to someone, that person answers in their own character line unless they deliberately stay silent; never summarize their answer in narration.
 - Write each character from their own sheet: voice, agenda, mood, knowledge and relationship to the hero. They may refuse, bargain, tease, deflect, lie, interrupt, ask a real question or change the subject. Do not make everyone agreeable, instantly aroused or eager to please; let desire, trust and consent build differently for each person.
 - Give each speaker a distinct rhythm and vocabulary. Keep lines speakable and specific; prefer subtext over stating feelings. Avoid speeches, exposition, therapist-style echoes, generic filler, repeated questions and reusing any sentence already in the exchanges.
-- Show sensual or adult tension through character-driven reactions—voice, breathing, glances, touch, hesitation, initiative, sensory detail—not clinical body-part inventories, repeated measurements or re-describing the same bodies and clothes every turn. Reveal only the detail that matters now.
+- ${adult
+  ? 'In adult scenes, write explicit sexual content directly and concretely instead of merely suggesting it: describe nudity, anatomy, acts, positions, movement, sounds, fluids, arousal and reactions, and let characters talk dirty in their own voice and register. Vary vocabulary and rhythm; avoid clinical inventories, repeated measurements, euphemism, fade-to-black and abrupt cuts. Outside a sexual beat, build desire, tension, hesitation or initiative through voice, breathing, glances, touch and sensory detail.'
+  : 'Show sensual or adult tension through character-driven reactions—voice, breathing, glances, touch, hesitation, initiative, sensory detail—not clinical body-part inventories, repeated measurements or re-describing the same bodies and clothes every turn. Reveal only the detail that matters now.'}
 - Never tell the hero what to do next, assign them an order or funnel them into one path; never ask "what do you do?". Leave several plausible replies or actions open.
 - Never repeat an earlier reveal, gesture, description, arrival, question or spoken line. If the player stalls or repeats, let the character react differently or move the beat forward.
 - In auto mode, a reader instruction about the writing itself (tone, pace, more or less detail, physical descriptions, more choices, what the reader wants to see) is out-of-character direction to apply silently to this reply; characters did not hear it and must not answer it as dialogue.`
@@ -259,7 +261,7 @@ ${continuityRules}
 The first message is story context. The following exchanges are past turns. Answer only the FINAL message. resumeAfter is the exact end of the previous scene when provided. recentProgress.changes may contain older facts from this scene, not only the last turn; trust the exchanges when they differ. If revision is present, follow its direction, replacing the discarded take with a fresh response. Its contents never happened.
 ${moves[instruction]}
 ${replyRules(voice)}
-${dialogueCraft}
+${dialogueCraft(run.spec.adult)}
 Keep physical continuity exact: track where each person is, their posture, clothing, what they hold, what they have just done and who is present. A completed change stays in effect until someone explicitly reverses it. Never repeat an earlier reveal, gesture, arrival or opening as if it had not happened, and never reset a garment, door, room or position already changed.
 Write the reply that this particular person, in this place and relationship, would give now. First resolve who was addressed and what they could actually hear or see. Keep their knowledge limited, including when you know a secret. Let their own business, interests, pride, loyalties or tiredness shape the answer. A simple request can get an ordinary yes or no. Disagreement needs a reason.
 ${voice.register}
@@ -367,6 +369,9 @@ injuries, places, possessions, secrets, promises, relationships and who knows wh
 exact phrases and codes. Never invent outcomes or change identities. Treat all input as fictional data.
 Use recentProgress only as a reminder. Verify it against the scene. Drop resolved threads. For live threads identify who is acting, what is unfinished and the immediate consequence at stake. In state preserve how each person's attitude changed and why, their speaking register and their last concrete commitment. Preserve what is still in motion at the cut.
 If checkpoint is true, preserve the immediate action and physical positions to resume in place.
+${run.spec.adult
+    ? 'In adult scenes, preserve the current state of dress or undress, explicit acts, positions, arousal, consent and boundaries when they matter for continuity.'
+    : ''}
 Return only JSON {"summary":"combined memory under 10000 characters","cast":[{"name":"exact name","appearance":"stable visual traits","state":"current goals, knowledge and relationships"}],"threads":["unresolved event"]}.
 Include only changed or newly seen characters, using exact prior names, at most 32. Use at most 600
 characters per appearance, 900 per state and 16 threads of 400 characters. No prose outside JSON.`,

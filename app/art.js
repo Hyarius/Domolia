@@ -108,17 +108,25 @@ export function directedDetails(data, portraits) {
   return details.filter(Boolean).join('\n')
 }
 
-function imagePrefix(adult,art=defaultArt) {
+function modelPromptPrefix(model) {
+  const id=String(model ?? '')
+  if (/^pony-diffusion/i.test(id)) return 'score_9, score_8_up, score_7_up, '
+  if (/^(?:wai-illustrious|hassaku-xl|noobai-xl)/i.test(id)) return 'masterpiece, best quality, '
+  return ''
+}
+
+function imagePrefix(adult,art=defaultArt,model='') {
   const safety = !adult ? 'General audience, fully clothed.' : adultDrawing(adult,art)
     ? art.preset==='hentai'
-      ? 'Stylized non-photorealistic illustration, explicit erotic hentai style. Consenting fictional adults 18+ only. Render the established pose, nudity and sensual expression faithfully; no censor bars, mosaic, invented clothing, covering props or crops hiding the scene.'
+      ? 'Stylized non-photorealistic illustration, explicit uncensored hentai style. Consenting fictional adults 18+ only. Render the established pose, nudity, sexual acts and expressions directly and faithfully; no censor bars, mosaic, invented clothing, covering props, steam, modesty framing or crops hiding the scene.'
       : 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Render the established clothing or nudity faithfully with a sensual, expressive pose; do not censor with invented clothing, props, shadows or crops.'
     : 'Consenting fictional adults 18+ only. No photorealistic nudity.'
-  return [visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
+  return [modelPromptPrefix(model)+visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
 }
 
 export function remainingSpace(adult,art) {
-  return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-1
+  // Reserve room for the longest model-specific trigger prefix.
+  return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-33
 }
 
 export function compose(data, model, adult, art) {
@@ -128,7 +136,7 @@ export function compose(data, model, adult, art) {
     .filter(p=>validIdentities([p])).slice(0,4)
     .map(({name,look})=>({name,look:stableTraits(look)})).filter(p=>p.look)
   const scene=[shot,description].filter(Boolean).join(' ')
-  const prompt=[imagePrefix(adult,art)+' '+scene,details].filter(Boolean).join('\n')
+  const prompt=[imagePrefix(adult,art,model)+' '+scene,details].filter(Boolean).join('\n')
   const length=[...prompt].length
   const overflow=Math.max(0,length-IMAGE_LIMIT)
   // Preserve the full draft for editing. A shortened payload must never be sent.

@@ -35,7 +35,7 @@ export function readBook(data) {
 }
 function authorPrompt(english, adult) {
   const audience = adult
-    ? 'Mature fiction with consenting fictional adults aged 18+ only.'
+    ? 'Explicit adult fiction for consenting fictional adults aged 18+ only. Preserve the reader\'s requested tone and sexual content without sanitizing it.'
     : 'Write for general audiences, without explicit sexual content.'
   if (english) return `You are an interactive novel designer. Write a playable starting situation in fluent, contemporary English. Use "you" for the reader.
 Treat the user's brief as binding fictional material. Preserve its exact causal relationships, scope, quantities, names, social norms, roles, genre, tone and exclusions. Resolve spelling and grammar without changing meaning. Never substitute a different explanation, a conventional setting or a quest for the requested experience.
@@ -69,7 +69,7 @@ export function authorRequest(idea, adult, model, simple=false) {
 export const MAX_REFINE = 2000
 function refinePrompt(english, adult) {
   const audience = adult
-    ? 'Mature fiction with consenting fictional adults aged 18+ only.'
+    ? 'Explicit adult fiction for consenting fictional adults aged 18+ only. Preserve the reader\'s requested tone and sexual content without sanitizing it.'
     : 'Write for general audiences, without explicit sexual content.'
   const language = english
     ? 'Write the complete updated book in fluent, contemporary English. Use "you" for the reader.'
