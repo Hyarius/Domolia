@@ -57,9 +57,11 @@ public final class ReaderActivity extends Activity {
     private final ExecutorService transfers = Executors.newSingleThreadExecutor();
     private final ExecutorService updateWorker = Executors.newSingleThreadExecutor();
     private final Map<String, Provider> calls = new ConcurrentHashMap<>();
+    private final Map<String, NovelAi> novelAiCalls = new ConcurrentHashMap<>();
     private WebView web;
     private WebMessagePort port;
     private Vault vault;
+    private Vault novelaiVault;
     private File pictures;
     private AlertDialog editor;
     private Updates updates;
@@ -78,6 +80,7 @@ public final class ReaderActivity extends Activity {
         language = "en".equals(preferences.getString("language", "fr")) ? "en" : "fr";
         updates = new Updates(this);
         vault = new Vault(this);
+        novelaiVault = new Vault(this, "novelai", "domolia.novelai.v1");
         pictures = getDir("scenes", MODE_PRIVATE);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(16, 19, 28));
@@ -168,7 +171,8 @@ public final class ReaderActivity extends Activity {
                     }
                     return;
                 case "status":
-                    reply(id, new JSONObject().put("saved", vault.exists()), null);
+                    reply(id, new JSONObject().put("saved", vault.exists())
+                            .put("novelai", novelaiVault.exists()), null);
                     return;
                 case "language":
                     language = "en".equals(body.optString("language")) ? "en" : "fr";
@@ -176,7 +180,7 @@ public final class ReaderActivity extends Activity {
                     reply(id, new JSONObject(), null);
                     return;
                 case "key":
-                    editKey(id);
+                    editKey(id, body.optString("provider", "openuncensored"));
                     return;
                 case "version":
                     try { reply(id, updates.version(), null); }
@@ -216,6 +220,8 @@ public final class ReaderActivity extends Activity {
                     String callId = body.getString("id");
                     Provider previous = calls.get(callId);
                     if (previous != null) new Thread(previous::cancel).start();
+                    NovelAi previousNovelAi = novelAiCalls.get(callId);
+                    if (previousNovelAi != null) new Thread(previousNovelAi::cancel).start();
                     if (callId.equals(updateActive)) updates.cancel();
                     return;
                 }
@@ -224,18 +230,27 @@ public final class ReaderActivity extends Activity {
                     if (file.matches(PICTURE)) new File(pictures, file).delete();
                     reply(id, new JSONObject(), null);
                     return;
-                case "clear":
+                case "clear": {
+                    boolean novelai = "novelai".equals(body.optString("provider", "openuncensored"));
+                    Vault selected = novelai ? novelaiVault : vault;
                     worker.execute(() -> {
                         try {
-                            vault.clear();
+                            selected.clear();
                             reply(id, new JSONObject().put("saved", false), null);
                         } catch (Exception e) { reply(id, null, "vault"); }
                     });
                     return;
+                }
                 default:
-                    Provider provider = new Provider(pictures, event -> trace(id, event));
-                    calls.put(id, provider);
-                    worker.execute(() -> runCall(id, provider, command, body));
+                    if ("novelaiImage".equals(command)) {
+                        NovelAi provider = new NovelAi(pictures, event -> trace(id, event));
+                        novelAiCalls.put(id, provider);
+                        worker.execute(() -> runNovelAiCall(id, provider, body));
+                    } else {
+                        Provider provider = new Provider(pictures, event -> trace(id, event));
+                        calls.put(id, provider);
+                        worker.execute(() -> runCall(id, provider, command, body));
+                    }
             }
         } catch (JSONException ignored) { }
     }
@@ -446,23 +461,50 @@ public final class ReaderActivity extends Activity {
         finally { calls.remove(id); }
     }
 
-    private void editKey(String id) {
+    private void runNovelAiCall(String id, NovelAi provider, JSONObject body) {
+        try {
+            String key;
+            try { key = novelaiVault.read(); }
+            catch (Exception e) { throw new Provider.Failure("vault"); }
+            reply(id, provider.call(body, key), null);
+        } catch (Provider.Failure problem) { reply(id, null, problem.getMessage()); }
+        catch (SocketTimeoutException timeout) { reply(id, null, "timeout"); }
+        catch (java.net.UnknownHostException dns) { reply(id, null, "dns"); }
+        catch (javax.net.ssl.SSLException tls) { reply(id, null, "tls"); }
+        catch (java.net.ConnectException first) { reply(id, null, "connect"); }
+        catch (IOException network) { reply(id, null, "network"); }
+        catch (Exception invalid) { reply(id, null, "format"); }
+        finally { novelAiCalls.remove(id); }
+    }
+
+    private void editKey(String id, String provider) {
         if (editor != null) { reply(id, null, "cancel"); return; }
+        final boolean novelai = "novelai".equals(provider);
+        final Vault target = novelai ? novelaiVault : vault;
         EditText field = new EditText(this);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD |
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setSaveEnabled(false);
         field.setSingleLine(true);
-        field.setHint(tr("ou-…", "ou-…"));
+        field.setHint(novelai ? tr("pst-…", "pst-…") : tr("ou-…", "ou-…"));
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(512)});
         int inset = (int) (24 * getResources().getDisplayMetrics().density);
         FrameLayout input = new FrameLayout(this);
         input.setPadding(inset, inset / 2, inset, 0);
         input.addView(field);
-        editor = new AlertDialog.Builder(this).setTitle(tr("Clé OpenUncensored", "OpenUncensored key"))
-                .setMessage(tr("Ta clé est chiffrée sur cet appareil. Seul OpenUncensored la reçoit.",
-                        "Your key is encrypted on this device. Only OpenUncensored receives it."))
+        String title = novelai ? tr("Clé API NovelAI", "NovelAI API key")
+                : tr("Clé OpenUncensored", "OpenUncensored key");
+        String message = novelai
+                ? tr("Ta clé NovelAI est chiffrée sur cet appareil. Seul NovelAI la reçoit.",
+                    "Your NovelAI key is encrypted on this device. Only NovelAI receives it.")
+                : tr("Ta clé est chiffrée sur cet appareil. Seul OpenUncensored la reçoit.",
+                    "Your key is encrypted on this device. Only OpenUncensored receives it.");
+        String invalid = novelai
+                ? tr("Colle ta clé NovelAI complète, sans espace.", "Paste your full NovelAI key, without spaces.")
+                : tr("Colle ta clé complète, sans espace.", "Paste your full key, without spaces.");
+        editor = new AlertDialog.Builder(this).setTitle(title)
+                .setMessage(message)
                 .setView(input)
                 .setNegativeButton(tr("Annuler", "Cancel"), (d, which) -> reply(id, null, "cancel"))
                 .setPositiveButton(tr("Enregistrer", "Save"), null)
@@ -475,13 +517,13 @@ public final class ReaderActivity extends Activity {
         editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = field.getText().toString().trim();
             if (!value.matches("[!-~]{4,512}")) {
-                field.setError(tr("Colle ta clé complète, sans espace.", "Paste your full key, without spaces."));
+                field.setError(invalid);
                 return;
             }
             editor.dismiss();
             worker.execute(() -> {
                 try {
-                    vault.save(value);
+                    target.save(value);
                     reply(id, new JSONObject().put("saved", true), null);
                 } catch (Exception e) { reply(id, null, "vault"); }
             });
@@ -533,6 +575,7 @@ public final class ReaderActivity extends Activity {
         if (editor != null) editor.dismiss();
         if (port != null) { port.close(); port = null; }
         for (Provider call : calls.values()) new Thread(call::cancel).start();
+        for (NovelAi call : novelAiCalls.values()) new Thread(call::cancel).start();
         worker.shutdownNow();
         transfers.shutdownNow();
         updateWorker.shutdownNow();

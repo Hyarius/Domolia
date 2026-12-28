@@ -18,7 +18,7 @@ const describe = err => {
   return hasMessage(key) ? t(key) : t('error.generic')
 }
 let db, page='home', previous='home', item, run, index=0, draft='', saved=false
-let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false
+let status={}, fromChat=false, working='', error='', operation, toastTimer, selected, editing=false, novelaiSaved=false
 const emptyIdea=()=>({idea:'',adult:false,pace:2})
 const ideaKey='domolia.author.draft'
 let busy=false, idea=emptyIdea(), failedBook=null, recovering=false
@@ -45,6 +45,14 @@ let inputMode='auto', preview=null, imageSource=null
 const catalog = {}
 const lookups = new Map()
 const find = id => db.templates.find(s=>s.id===id)
+const imageProvider = () => db.imageProvider==='novelai' ? 'novelai' : 'openuncensored'
+const imageModel = () => imageProvider()==='novelai'
+  ? (db.models.novelai || engine.models.novelai)
+  : db.models.image
+const imageOptions = () => ({
+  provider: imageProvider(),
+  negative: imageProvider()==='novelai' ? (db.novelai?.negative || '') : ''
+})
 const updater = createUpdater(api, () => {
   if (page==='settings' && !sheet.open && !$('#logs').open) render('keep')
 })
@@ -69,6 +77,19 @@ async function changeLanguage(value) {
     notify(t('settings.languageSaved'))
   } catch (problem) {
     db.language=before
+    notify(describe(problem))
+    render('top')
+  }
+}
+async function changeImageProvider(value) {
+  if (!['openuncensored','novelai'].includes(value) || value===db.imageProvider) return
+  const before=db.imageProvider
+  db.imageProvider=value
+  try {
+    await save(validate(db))
+    render('top')
+  } catch (problem) {
+    db.imageProvider=before
     notify(describe(problem))
     render('top')
   }
@@ -132,7 +153,7 @@ function render(position='keep') {
       <footer><button class="primary" type="submit" form="edit">${icon('check')}${e(active?t('edit.applyStory'):t('edit.saveBook'))}</button></footer>`
   }
   if (page==='chat') app.innerHTML=views.chat(run,index,draft,working,error,saved,inputMode)
-  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat,catalog,updater.state)
+  if (page==='settings') app.innerHTML=views.settings(db,saved,status,fromChat,catalog,updater.state,novelaiSaved)
   resizeDraft()
   const scroll=$('.scroll')
   if (scroll) scroll.scrollTop=position==='bottom'?scroll.scrollHeight:position==='top'?0:top
@@ -344,7 +365,7 @@ function imageEditor(source={},reason='') {
   imageSource=source
   show(`<form id="manualImage" class="inspector"><div class="stack imageFields"><h2>${e(source.description?t('image.titleValidate'):t('image.titleDescribe'))}</h2>
     ${reason?`<p role="alert">${e(reason)}</p>`:''}
-    <p class="hint">${e(t('image.hintSentTo',{model:db.models.image}))}</p>
+    <p class="hint">${e(t('image.hintSentTo',{model:imageModel()}))}</p>
     ${imageContext()}
     ${field('description',t('image.descriptionLabel'),source.description,3000,4,t('image.descriptionPlaceholder'),true)}
     ${field('imageDetails',t('image.detailsLabel'),source.details,3000,3,t('image.detailsPlaceholder'))}
@@ -362,10 +383,10 @@ function updateImage() {
   const details=$('#imageDetails').value.trim()
   const unchanged=details===(imageSource.details || '') && (details!=='' || prompt===imageSource.description)
   const identities=unchanged?imageSource.identities:[]
-  const plan=prompt?compose({prompt,shot,details,identities},db.models.image,run.spec.adult,db.art):null
+  const plan=prompt?compose({prompt,shot,details,identities},imageModel(),run.spec.adult,db.art,imageOptions()):null
   const view=$('#imagePreview')
   const expanded=[...view.querySelectorAll('details')].map(d=>d.open)
-  view.innerHTML=plan?.payload?inspect('image',plan.payload):''
+  view.innerHTML=plan?.payload?inspect(imageProvider()==='novelai'?'novelaiImage':'image',plan.payload):''
   view.querySelectorAll('details').forEach((d,i)=>{if (i<expanded.length) d.open=expanded[i]})
   const count=$('#imageCount')
   count.classList.toggle('danger',!!plan?.overflow)
@@ -390,7 +411,7 @@ async function prepareIllustration(current,anchor) {
   activity(t('activity.compose'))
   try {
     return await request('director','chat',engine.directorRequest(run,current,anchor,db.models.text,db.art),
-      result=>engine.illustrationPlan(result.text,db.models.image,run.spec.adult,db.art,run,current))
+      result=>engine.illustrationPlan(result.text,imageModel(),run.spec.adult,db.art,run,current,imageOptions()))
   } catch (problem) {
     // The journal retains the original provider error. Only adjust the UI at this stage.
     if (problem.message==='length') throw new Error('directorLength')
@@ -403,7 +424,8 @@ async function illustrate({payload,reference}) {
   const anchor=selected
   if (!current.lines.some(line=>line.id===anchor)) throw new Error('anchor')
   activity(t('activity.illustrating'))
-  const {file}=await request('image','image',payload,result=>{
+  const op=imageProvider()==='novelai'?'novelaiImage':'image'
+  const {file}=await request('image',op,payload,result=>{
     if (!filePattern.test(result.file)) throw new Error('picture')
     return result
   })
@@ -544,12 +566,18 @@ async function action(command) {
   if (op==='skipSummary') return confirmAction(t('confirm.skipSummaryTitle'),t('confirm.skipSummaryNote'),'skipCheckpoint',t('confirm.skipSummaryAction'))
   if (op==='zoom' && filePattern.test(id)) return viewPicture(id)
   if (op==='clear') return confirmAction(t('confirm.clearKeyTitle'),t('confirm.clearKeyNote'),'clearOK',t('confirm.clearKeyAction'))
+  if (op==='novelaiClear') return confirmAction(t('confirm.clearNovelaiTitle'),t('confirm.clearNovelaiNote'),'novelaiClearOK',t('confirm.clearNovelaiAction'))
   if (op==='import') return confirmAction(t('confirm.importTitle'),t('confirm.importNote'),'importOK',t('confirm.importAction'))
   busy=true
   operation=new AbortController()
   let picture, bookReply, replacement, directionFailure, prepared
   error=''
   try {
+    if (op==='novelaiKey') {
+      novelaiSaved=(await api('key',{provider:'novelai'})).saved
+      render()
+      return
+    }
     if (op==='authorKey'||op==='write'||op==='writeSimple') {
       rememberIdea()
       if (op==='authorKey') {
@@ -637,15 +665,23 @@ async function action(command) {
       if (saved) await checkKey()
     } else if (op==='check') await checkKey()
     else if (op==='clearOK') {saved=(await api('clear')).saved; status={}; render()}
+    else if (op==='novelaiClearOK') {novelaiSaved=(await api('clear',{provider:'novelai'})).saved; render()}
+    else if (op==='saveNovelai') {
+      const negative=$('#novelaiNegative').value.trim()
+      if (negative.length>500) return notify(describe(new Error('format')))
+      await transaction(()=>{db.novelai={...(db.novelai||{}),negative}})
+      notify(t('toast.novelaiSaved'))
+    }
     else if (op==='saveModels'||op==='defaults') {
       const chosen=key=>$('#'+key).value || $('#'+key+'Id').value.trim()
-      const pair=op==='defaults'?{...engine.models}:{text:chosen('text'),image:chosen('image'),book:chosen('book')}
-      if (!validModel(pair.text)||!validModel(pair.image)||!validModel(pair.book)) return notify(t('toast.invalidModel'))
+      const pair=op==='defaults'?{...engine.models}:{text:chosen('text'),image:chosen('image'),book:chosen('book'),novelai:chosen('novelai')}
+      if (!validModel(pair.text)||!validModel(pair.image)||!validModel(pair.book)||!validModel(pair.novelai)) return notify(t('toast.invalidModel'))
       await transaction(()=>{db.models=pair})
-      for (const key of ['book','text','image']) {
+      for (const key of ['book','text','image','novelai']) {
         updatePicker(key,pair[key])
         $('#'+key+'Id').value=''
       }
+      // Keep the static NovelAI list available after a re-render.
       notify(t('toast.modelsSaved'))
     } else if (op==='saveArt'||op==='resetArt') {
       const art=op==='resetArt'?{...defaultArt}:{preset:$('#preset').value,details:$('#details').value.trim()}
@@ -678,6 +714,10 @@ async function action(command) {
       const before=db.runs.flatMap(r=>r.scenes.flatMap(s=>s.pictures))
       const next=validate((await api('import')).library)
       if (!next.language) next.language=getLanguage()
+      if (!next.models.book) next.models.book=engine.models.book
+      if (!next.models.novelai) next.models.novelai=engine.models.novelai
+      if (!next.imageProvider) next.imageProvider='openuncensored'
+      if (!next.novelai) next.novelai={negative:''}
       await transaction(()=>{db=next})
       if (next.language!==getLanguage()) applyLanguage(next.language)
       for (const p of before) await api('unlink',{file:p.file})
@@ -727,6 +767,7 @@ document.addEventListener('change',({target})=>{
     return
   }
   if (target.id==='language') return changeLanguage(target.value)
+  if (target.id==='imageProvider') return changeImageProvider(target.value)
   if (target.matches('#sheet .inspector select')) return refreshExample()
   if (!target.matches('[data-model]')) return
   const custom=$('#'+target.id+'Id')
@@ -735,7 +776,7 @@ document.addEventListener('change',({target})=>{
 })
 document.addEventListener('submit', event=>{
   event.preventDefault()
-  const op={author:'write',manualImage:'manualImage',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt'}[event.target.id]
+  const op={author:'write',manualImage:'manualImage',profileForm:'saveProfile',edit:'saveTemplate',composer:'send',models:'saveModels',art:'saveArt',novelaiOptions:'saveNovelai'}[event.target.id]
   if (op) action(op)
 })
 document.addEventListener('input', ({target})=>{
@@ -789,12 +830,16 @@ async function init() {
     db=await restore()
     if (!db.language) db.language='fr'
     if (!db.models.book) db.models.book=engine.models.book
+    if (!db.models.novelai) db.models.novelai=engine.models.novelai
+    if (!db.imageProvider) db.imageProvider='openuncensored'
+    if (!db.novelai) db.novelai={negative:''}
     applyLanguage(db.language)
     restoreIdea()
     render()
     updater.init()
     const access=await api('status')
     saved=access.saved
+    novelaiSaved=!!access.novelai
     if (page==='settings'||page==='chat') render()
   } catch (problem) {
     if (db) notify(describe(problem))

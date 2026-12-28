@@ -19,7 +19,7 @@ test('all journal operations have offline templates without reading any saved st
       assert.match(html,/Aucun corps/)
     } else {
       assert.ok(html.includes('Corps JSON complet'))
-      const expected=op==='image'?db.models.image:['book','simple','refine'].includes(kind)?db.models.book:db.models.text
+      const expected=op==='image'?db.models.image:op==='novelaiImage'?db.models.novelai:['book','simple','refine'].includes(kind)?db.models.book:db.models.text
       assert.equal(body.model,expected)
     }
   }

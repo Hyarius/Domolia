@@ -39,7 +39,7 @@ platform="$ANDROID_HOME/platforms/android-35/android.jar"
 work="$RUNNER_TEMP/exchange-fixture"
 mkdir -p "$work/classes"
 javac --release 8 -encoding UTF-8 -classpath "$platform" -d "$work/classes" \
-  android/src/fr/domolia/story/{Provider,Exchange}.java tests/ExchangeTest.java
+  android/src/fr/domolia/story/{Provider,Exchange,NovelAi}.java tests/ExchangeTest.java
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 --lib "$platform" --output "$work/exchange.jar" "$work/classes.jar"
 adb push "$work/exchange.jar" /data/local/tmp/domolia-exchange.jar

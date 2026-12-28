@@ -2,7 +2,13 @@ import { replyObject as object } from './replies.js'
 import { adultDrawing, visualStyle, references, compose, portraitsFor, directedDetails, remainingSpace } from './art.js'
 import { t, getLanguage } from './i18n.js'
 
-export const models = { text: 'deepseek', image: 'chroma', book: 'deepseek' }
+export const models = { text: 'deepseek', image: 'chroma', book: 'deepseek', novelai: 'nai-diffusion-5-full' }
+export const novelaiModels = [
+  'nai-diffusion-5-full', 'nai-diffusion-5-curated',
+  'nai-diffusion-4-5-full', 'nai-diffusion-4-5-curated',
+  'nai-diffusion-4-full', 'nai-diffusion-4-curated-preview',
+  'nai-diffusion-3', 'nai-diffusion-furry-3'
+]
 const rhythmPrompts = [
   'Give ONE short beat, at most 50 words total across all lines. Prefer a single spoken line when someone is addressed; add a brief narrator line only if an action matters. Stop at the first opportunity to react.',
   'One reply can stand alone. Use up to three short lines, at most 80 words total. Stop when it is the player’s turn.',
@@ -451,11 +457,11 @@ ${policy(run.spec.adult)} Only fictional adults in intimate contexts, with conse
       scene: textOf(selected.lines), focusLineIndex: anchor, focus:textOf([selected.lines[anchor]])[0]},
     model, DIRECTOR_TOKENS, 0.35)
 }
-export function illustrationPlan(raw, model, adult, art, run, selected) {
+export function illustrationPlan(raw, model, adult, art, run, selected, options={}) {
   const data=object(raw)
   const portraits=run?portraitsFor(run,selected):{}
   const details=directedDetails(data,portraits)
-  return compose({...data,details},model,adult,art)
+  return compose({...data,details},model,adult,art,options)
 }
 export function pictureRequest(raw, model, adult, art) {
   const {payload}=illustrationPlan(raw, model, adult, art)

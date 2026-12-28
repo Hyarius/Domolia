@@ -6,13 +6,13 @@ import { endpoint } from './traces.js'
 import { t } from './i18n.js'
 
 const templateKeys = ['book','refine','simple','opening','turn','continue','follow','rewrite','next','resume','recap',
-  'checkpoint','director','image','manual','credits','textModels','imageModels']
+  'checkpoint','director','image','novelai','manual','credits','textModels','imageModels']
 export const templates = {}
 for (const key of templateKeys)
   Object.defineProperty(templates, key, { enumerable: true, get: () => t(`template.${key}`) })
 
 // Only the variable inputs are synthetic. The prompts and envelopes come from production builders.
-export function example(kind, {models,art}, adult=false, pace=2, mode='auto') {
+export function example(kind, {models,art,novelai}, adult=false, pace=2, mode='auto') {
   const chat=body=>({op:'chat',body})
   if (['credits','textModels','imageModels'].includes(kind)) return {op:kind}
   const bookModel=models.book ?? models.text
@@ -29,6 +29,11 @@ export function example(kind, {models,art}, adult=false, pace=2, mode='auto') {
     const data={shot:t('placeholder.shot'),prompt:kind==='image'?t('placeholder.generatedDescription'):t('placeholder.myDescription'),
       details:kind==='image'?t('placeholder.visibleDetails'):t('placeholder.optionalDetails')}
     return {op:'image',body:compose(data,models.image,adult,art).payload}
+  }
+  if (kind==='novelai') {
+    const data={shot:t('placeholder.shot'),prompt:t('placeholder.generatedDescription'),details:t('placeholder.visibleDetails')}
+    return {op:'novelaiImage',body:compose(data,models.novelai ?? 'nai-diffusion-5-full',adult,art,
+      {provider:'novelai',negative:novelai?.negative || ''}).payload}
   }
   const person={name:t('placeholder.name'),appearance:t('placeholder.appearance'),personality:t('placeholder.personality'),
     history:t('placeholder.history'),voice:t('placeholder.voice')}
@@ -91,7 +96,8 @@ export function inspect(op,body) {
   const {method,path}=endpoint(op)
   const headers={Authorization:t('inspect.masked'),Accept:body?.stream?'text/event-stream, application/json':'application/json'}
   if (body) headers['Content-Type']='application/json; charset=utf-8'
-  const route=`<div class="destination"><strong>${e(body?.model || 'OpenUncensored')}</strong><small>https://api.openuncensored.com<br>${method} ${e(path)}</small></div>`
+  const {base}=endpoint(op)
+  const route=`<div class="destination"><strong>${e(body?.model || 'OpenUncensored')}</strong><small>${e(base)}<br>${method} ${e(path)}</small></div>`
   const transport=section(t('inspect.headers'),JSON.stringify(headers,null,2))
   if (!body) return route+`<p>${e(t('inspect.noBody'))}</p>`+transport
   const {messages,prompt,...params}=body

@@ -118,7 +118,7 @@ export function remainingSpace(adult,art) {
   return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-1
 }
 
-export function compose(data, model, adult, art) {
+export function compose(data, model, adult, art, options={}) {
   const shot=clean(data.shot), description=clean(data.prompt), details=clean(data.details)
   if (!description || placeholderPrompt(description)) throw new Error('format')
   const identities=(Array.isArray(data.identities)?data.identities:[])
@@ -128,7 +128,11 @@ export function compose(data, model, adult, art) {
   const prompt=[imagePrefix(adult,art)+' '+scene,details].filter(Boolean).join('\n')
   const length=[...prompt].length
   const overflow=Math.max(0,length-IMAGE_LIMIT)
+  const provider=options.provider==='novelai'?'novelai':'openuncensored'
+  const negative=clean(options.negative).slice(0,500)
   // Preserve the full draft for editing. A shortened payload must never be sent.
-  const payload=overflow?null:{model,n:1,size:'1024x1024',response_format:'b64_json',prompt}
+  const payload=overflow?null:provider==='novelai'
+    ? {model,prompt,negative,width:1024,height:1024,steps:28,scale:5,sampler:'k_euler_ancestral'}
+    : {model,n:1,size:'1024x1024',response_format:'b64_json',prompt}
   return {payload,reference:{shot,identities,description,details},overflow,length}
 }
