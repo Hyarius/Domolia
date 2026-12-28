@@ -25,6 +25,19 @@ test('each rhythm changes the actual request and preserves player agency',()=>{
   assert.match(prompts[0],/50 words/)
   assert.match(prompts[4],/550 words/)
 })
+
+test('narration, recap and director requests stream JSON instead of waiting for one complete response',()=>{
+  const run=start(), current=engine.last(run)
+  const requests=[
+    engine.narratorRequest(run,'','deepseek'),
+    engine.recapRequest(run,'deepseek'),
+    engine.directorRequest(run,current,current.lines[1].id,'deepseek')
+  ]
+  for (const request of requests) {
+    assert.equal(request.stream,true)
+    assert.equal(request.response_format.type,'json_object')
+  }
+})
 test('a failed summary preserves the last turn and can be retried without replay',()=>{
   const run=start()
   engine.applyTurn(run,'Ma réponse',engine.readTurn(JSON.stringify(beat)))

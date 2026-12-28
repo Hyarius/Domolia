@@ -72,6 +72,12 @@ async function test(){
               trace({stage:'receiving',bytes:700,chars:700,text:'Once upon a time '.repeat(40)})
               return
             }
+            if (window.proseRecap) {
+              window.proseRecap=false
+              const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
+              trace({stage:'receiving',bytes:700,chars:700,text:'Il était une fois une scène qui ne finit jamais. '.repeat(20)})
+              return
+            }
             if (window.holdNext) {
               window.holdNext=false
               const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
@@ -626,6 +632,23 @@ async function test(){
     await p.locator('#approve').click()
     await p.getByText(/Ce modèle n’a pas renvoyé de livre structuré/).waitFor()
     assert.equal(await p.evaluate(()=>window.testLog.some(x=>x.op==='cancel')),true)
+    // A non-JSON scene summary is stopped early and can be retried with a compatible model.
+    await click('back')
+    await p.locator('.resume button[data-act^="run:"]').click()
+    await p.locator('#draft').waitFor()
+    await click('journal');await click('endScene')
+    await p.evaluate(()=>{window.proseRecap=true})
+    const cancelsBefore=await p.evaluate(()=>window.testLog.filter(x=>x.op==='cancel').length)
+    await click('recap')
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.getByText(/Ce modèle n’a pas renvoyé de réponse structurée/).waitFor()
+    assert.equal(await p.evaluate(()=>window.testLog.filter(x=>x.op==='cancel').length),cancelsBefore+1)
+    await click('journal');await click('endScene');await click('recap')
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.locator('#draft').waitFor()
+    console.log('Non-JSON scene summary stops early and retries cleanly.')
     console.log('In-app update check, download progress, cancellation, installation and language switching passed.')
     assert.deepEqual(faults,[])
     console.log('Mobile provider handshake, chat, long press, profiles, illustration, recap, reload and editor passed.')

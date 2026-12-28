@@ -107,7 +107,7 @@ const playerInput = (text, mode='auto') => mode==='auto' ? {player:text} : {play
 export const textOf = lines => lines.map(({ role, speaker, text, mode }) =>
   role === 'player' ? playerInput(text,mode) : { speaker, text })
 const jsonResponse = (system, data, model, maxTokens, temp) => ({
-  model, temperature: temp, max_tokens: maxTokens, stream: false,
+  model, temperature: temp, max_tokens: maxTokens, stream: true,
   response_format: { type: 'json_object' },
   messages: [
     {role: 'system', content: system},

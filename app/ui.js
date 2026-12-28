@@ -229,7 +229,7 @@ async function reviewRequest(kind,op,body) {
 $('#decline').onclick=()=>review.close()
 $('#approve').onclick=()=>review.close('send')
 
-function unstructuredBookStream(text) {
+function unstructuredJsonStream(text) {
   let view=String(text ?? '').trimStart()
   if (!view) return false
   if (view.startsWith('<think')) {
@@ -240,28 +240,29 @@ function unstructuredBookStream(text) {
   const start=view.search(/[{\[]/)
   return view.length>512 && (start<0 || start>512)
 }
+const jsonErrorKinds={book:'modelJson',refine:'modelJson',recap:'storyJson',turn:'storyJson',director:'modelJson'}
 async function request(kind, op, body, accept=value=>value) {
   // Review the same object passed to the bridge. Declined calls never enter the journal.
   if (op==='chat' && reviewMode()==='all') await reviewRequest(kind,op,body)
   const trace=beginTrace(kind,op,body)
-  let invalidBook=false
+  let invalidJson=''
   const progress=event=>{
     trace.progress(event)
-    if (!invalidBook && (kind==='book'||kind==='refine') && event?.stage==='receiving' &&
-        typeof event.text==='string' && unstructuredBookStream(event.text)) {
-      invalidBook=true
+    if (!invalidJson && Object.hasOwn(jsonErrorKinds,kind) && event?.stage==='receiving' &&
+        typeof event.text==='string' && unstructuredJsonStream(event.text)) {
+      invalidJson=jsonErrorKinds[kind]
       operation.abort()
     }
   }
   try {
     const value=await api(op,body,operation.signal,progress)
-    if (invalidBook) throw new Error('modelJson')
+    if (invalidJson) throw new Error(invalidJson)
     trace.received(value)
     const result=await accept(value)
     trace.end()
     return result
   } catch (problem) {
-    if (invalidBook) { trace.end('modelJson'); throw new Error('modelJson') }
+    if (invalidJson) { trace.end('modelJson'); throw new Error(invalidJson) }
     trace.end(problem.message || 'unknown')
     throw problem
   }
@@ -415,7 +416,7 @@ async function prepareIllustration(current,anchor) {
   } catch (problem) {
     // The journal retains the original provider error. Only adjust the UI at this stage.
     if (problem.message==='length') throw new Error('directorLength')
-    if (['empty','format'].includes(problem.message)) throw new Error('directorFormat')
+    if (['empty','format','modelJson'].includes(problem.message)) throw new Error('directorFormat')
     throw problem
   }
 }

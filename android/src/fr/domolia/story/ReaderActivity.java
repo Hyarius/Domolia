@@ -52,7 +52,8 @@ public final class ReaderActivity extends Activity {
     private static final String PICTURE = Documents.PICTURE;
     private static final int UPDATE_PERMISSION_REQUEST = 42;
     private Documents pending;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // Keep a slow or cancelled call from blocking key changes, catalogs and later requests.
+    private final ExecutorService worker = Executors.newFixedThreadPool(4);
     // Let the reader export diagnostics even while a long network request is waiting.
     private final ExecutorService transfers = Executors.newSingleThreadExecutor();
     private final ExecutorService updateWorker = Executors.newSingleThreadExecutor();
