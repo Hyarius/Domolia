@@ -1,14 +1,12 @@
+import { t } from './i18n.js'
+
 // Only compact, allowlisted diagnostics survive a WebView restart. Bodies are session-only.
-export const kinds = {
-  textModels:'Modèles de texte', imageModels:'Modèles d’illustration',
-  credits:'Vérification de la clé', book:'Génération du livre', turn:'Narration',
-  recap:'Résumé de scène', director:'Préparation de l’image', image:'Illustration'
-}
-export const phases = {
-  queue:'En attente sur le téléphone', connect:'Connexion à OpenUncensored', upload:'Envoi de la demande',
-  waiting:'En attente du serveur', headers:'En-têtes reçus', receiving:'Réception', decode:'Lecture de la réponse',
-  validate:'Validation du résultat', success:'Terminé', error:'Échec', cancel:'Annulé', interrupted:'Interrompu'
-}
+export const kinds = {}
+for (const key of ['textModels','imageModels','credits','book','refine','turn','recap','director','layout','verify','image'])
+  Object.defineProperty(kinds, key, { enumerable: true, get: () => t(`kind.${key}`) })
+export const phases = {}
+for (const key of ['queue','connect','upload','waiting','headers','receiving','decode','validate','success','error','cancel','interrupted'])
+  Object.defineProperty(phases, key, { enumerable: true, get: () => t(`phase.${key}`) })
 const routes = {textModels:'/models?available=true',imageModels:'/images/models',credits:'/credits', chat:'/chat/completions',image:'/images/generations'}
 export function endpoint(op) {
   if (!Object.hasOwn(routes,op)) throw new Error('trace')
@@ -18,20 +16,20 @@ const STORE='domolia.trace.v1'
 const LIMIT=50
 const MAX_TEXT=65536
 const budget=1000000
-const concealed='[masqué]'
+const concealed=()=>t('logs.masked')
 
 export function scrub(value) {
   return String(value)
-    .replace(/data:image\/[\w.+-]+;base64,[a-z0-9+/=]+/gi,'[image omise]')
-    .replace(/\b(?:ou|sk)-[\w.-]{5,}/gi,concealed)
-    .replace(/\bBearer\s+[^\s"',}]+/gi,concealed)
-    .replace(/((?:authorization|api[_-]?key|access[_-]?token|password|secret|cookie)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,'$1[masqué]')
+    .replace(/data:image\/[\w.+-]+;base64,[a-z0-9+/=]+/gi,()=>t('logs.imageOmitted'))
+    .replace(/\b(?:ou|sk)-[\w.-]{5,}/gi,()=>concealed())
+    .replace(/\bBearer\s+[^\s"',}]+/gi,()=>concealed())
+    .replace(/((?:authorization|api[_-]?key|access[_-]?token|password|secret|cookie)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,(_,prefix)=>prefix+concealed())
 }
 function bodyText(data) {
   const clean = typeof data==='string'?scrub(data):scrub(JSON.stringify(data,(key,value)=>
     /^(authorization|api[_-]?key|access[_-]?token|token|password|secret|cookie|b64_json|reasoning(_content)?)$/i.test(key) ?
-      concealed : value,2))
-  return clean.length>MAX_TEXT?clean.slice(0,MAX_TEXT)+'… [tronqué]':clean
+      concealed() : value,2))
+  return clean.length>MAX_TEXT?clean.slice(0,MAX_TEXT)+t('logs.truncated'):clean
 }
 const compact = value => scrub(value).slice(0,190)
 const metadata = ({request,response,problem,...fields}) => fields
@@ -71,7 +69,7 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
     const entry={id:crypto.randomUUID(), kind, start:now(), state:'active', stage:'queue',
       ...endpoint(op), model:compact(body.model||''),
       stream:body.stream===true, elapsed:0, events:[{stage:'queue',ms:0}], headers:{},
-      request:op==='credits'?'Aucun corps de requête':bodyText(body)}
+      request:op==='credits'?t('inspect.noContent'):bodyText(body)}
     records.unshift(entry)
     let savedAt=0, decoded=false
     records.length=Math.min(records.length,LIMIT)
@@ -117,7 +115,7 @@ export function createLog(storage, onChange=()=>{}, now=()=>Date.now()) {
     function received(value) {
       if (entry.state!=='active') return
       if (op==='textModels'||op==='imageModels') entry.response=bodyText(value.ids)
-      else if (op==='image') entry.response='Image reçue · données binaires omises'
+      else if (op==='image') entry.response=t('logs.imageReceived')
       else if (op==='credits') entry.response=bodyText({remaining_usd:value.balance})
       else if (typeof value.text==='string') {
         // The native decoder has access to the actual secret for exact-match masking.

@@ -25,6 +25,19 @@ test('each rhythm changes the actual request and preserves player agency',()=>{
   assert.match(prompts[0],/50 words/)
   assert.match(prompts[4],/550 words/)
 })
+
+test('narration, recap and director requests stream JSON instead of waiting for one complete response',()=>{
+  const run=start(), current=engine.last(run)
+  const requests=[
+    engine.narratorRequest(run,'','deepseek'),
+    engine.recapRequest(run,'deepseek'),
+    engine.directorRequest(run,current,current.lines[1].id,'deepseek')
+  ]
+  for (const request of requests) {
+    assert.equal(request.stream,true)
+    assert.equal(request.response_format.type,'json_object')
+  }
+})
 test('a failed summary preserves the last turn and can be retried without replay',()=>{
   const run=start()
   engine.applyTurn(run,'Ma réponse',engine.readTurn(JSON.stringify(beat)))
@@ -250,7 +263,7 @@ test('technical cuts carry the immediate action, real scene breaks start from th
   assert.equal(request().recentProgress,undefined)
 })
 
-import { styles, visualStyle } from '../app/art.js'
+import { styles, visualStyle, compose } from '../app/art.js'
 test('the chosen style reaches both image stages without altering the book or forcing the default',()=>{
   const run=start(), selected=engine.last(run), anchor=selected.lines[1].id
   for (const preset of Object.keys(styles)) {
@@ -329,6 +342,64 @@ test('earlier outfits cannot leak into a later focus line and placeholder schema
   assert.equal(plan.reference.identities[0].look,'short red wolfcut')
   assert.equal(plan.reference.details,'Elea — short red wolfcut')
   assert.doesNotMatch(plan.payload.prompt,/buttoned|judas/i)
+})
+
+test('image pipeline separates fast placement and scene verification before rendering',()=>{
+  const run=start(), current=engine.last(run), anchor=current.lines[1].id
+  const direction={prompt:'Alma offers a ticket.',shot:'Low angle.',continuity:'Platform.',identities:[{name:'Alma',look:'Green eyes'}]}
+  const layoutRequest=engine.layoutRequest(run,current,anchor,direction,'writer')
+  assert.equal(layoutRequest.stream,true)
+  assert.equal(layoutRequest.max_tokens,640)
+  assert.equal(layoutRequest.temperature,0.1)
+  assert.match(layoutRequest.messages[0].content,/storyboard layout assistant/)
+  assert.deepEqual(body(layoutRequest).direction,direction)
+  assert.deepEqual(body(layoutRequest).focus,{speaker:'Alma',text:'Bonjour.'})
+  const layout={camera:'Medium shot.',focus:'The ticket.',placements:[{subject:'Alma',position:'right foreground',pose:'offers',facing:'player'}]}
+  assert.equal(engine.readLayout(layout).placements[0].subject,'Alma')
+  assert.throws(()=>engine.readLayout({camera:'x',focus:'y',placements:[{subject:'',position:'z'}]}),/format/)
+  assert.throws(()=>engine.layoutRequest(run,current,'unknown',direction,'writer'),/anchor/)
+  const verify=engine.verifyRequest(run,current,anchor,direction,layout,'writer',{preset:'anime',details:''})
+  assert.equal(verify.stream,true)
+  assert.equal(verify.max_tokens,3072)
+  assert.match(verify.messages[0].content,/verify and finalize an illustration/)
+  assert.match(verify.messages[0].content,/Merge layout camera/)
+  const input=body(verify)
+  assert.deepEqual(input.direction,direction)
+  assert.equal(input.layout.camera,'Medium shot.')
+  assert.equal(input.focus.text,'Bonjour.')
+  assert.throws(()=>engine.verifyRequest(run,current,'unknown',direction,layout,'writer'),/anchor/)
+  assert.equal(engine.readDirection(direction).prompt,'Alma offers a ticket.')
+  assert.throws(()=>engine.readDirection({prompt:'   '}),/format/)
+})
+
+test('adult hentai style is explicit, non-photorealistic and remains consenting adults only',()=>{
+  const run=start()
+  run.spec.adult=true
+  const art={preset:'hentai',details:'Red lace, candlelight'}
+  const image=engine.pictureRequest(JSON.stringify({prompt:'Alma kneels on the bed, nude, blushing.',shot:'Close-up.'}),'painter',true,art)
+  assert.match(image.prompt,/Hentai anime illustration/)
+  assert.match(image.prompt,/explicit uncensored hentai style/)
+  assert.match(image.prompt,/non-photorealistic illustration/)
+  assert.match(image.prompt,/Consenting fictional adults 18\+ only/)
+  assert.match(image.prompt,/no censor bars, mosaic/)
+  const director=engine.directorRequest(run,engine.last(run),engine.last(run).lines[1].id,'writer',art).messages[0].content
+  assert.match(director,/Render established desire, intimacy, nudity or exposure sensually/)
+  assert.match(director,/explicitly establishes partial or full nudity/)
+  const general=engine.pictureRequest(JSON.stringify({prompt:'Alma waves.'}),'painter',false,art)
+  assert.match(general.prompt,/General audience, fully clothed/)
+  assert.doesNotMatch(general.prompt,/censor bars/)
+})
+
+test('anime image models receive their recommended quality trigger prefixes',()=>{
+  const data={prompt:'Alma smiles.',shot:'Close-up.'}
+  const wai=compose(data,'wai-illustrious',false,{preset:'hentai',details:''})
+  assert.match(wai.payload.prompt,/^masterpiece, best quality, Hentai anime illustration/)
+  const pony=compose(data,'pony-diffusion-v6',false,{preset:'anime',details:''})
+  assert.match(pony.payload.prompt,/^score_9, score_8_up, score_7_up, Hand-drawn anime frame/)
+  const noobai=compose(data,'noobai-xl',false,{preset:'hentai',details:''})
+  assert.match(noobai.payload.prompt,/^masterpiece, best quality, /)
+  const plain=compose(data,'chroma',false,{preset:'anime',details:''})
+  assert.doesNotMatch(plain.payload.prompt,/^(?:masterpiece|score_9)/)
 })
 
 test('director has a separate completion budget at all reading speeds',()=>{

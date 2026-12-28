@@ -23,24 +23,43 @@ jar cf "$tmp/app.jar" -C "$tmp/classes" .
 "$tools/d8" --min-api 26 --lib "$platform" --output "$tmp/dex" "$tmp/app.jar"
 (cd "$tmp/dex" && zip -q -0 "$tmp/base.apk" classes.dex)
 "$tools/zipalign" -f -P 16 4 "$tmp/base.apk" "$tmp/aligned.apk"
+signed=false
 if [[ -n "${DOMOLIA_KEYSTORE_B64:-}" ]]; then
   printf '%s' "$DOMOLIA_KEYSTORE_B64" | base64 --decode > "$tmp/key.p12"
   : "${DOMOLIA_KEY_PASSWORD:?Signing password is required}"
+  export DOMOLIA_KEY_PASSWORD
+  sign_args=(--ks "$tmp/key.p12" --ks-pass env:DOMOLIA_KEY_PASSWORD)
+  signed=true
+elif [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$tmp/key.jks"
+  : "${ANDROID_KEYSTORE_PASSWORD:?Android keystore password is required}"
+  : "${ANDROID_KEY_ALIAS:?Android key alias is required}"
+  export ANDROID_KEYSTORE_PASSWORD
+  export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+  keytool -list -keystore "$tmp/key.jks" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+    -alias "$ANDROID_KEY_ALIAS" > /dev/null
+  sign_args=(--ks "$tmp/key.jks" --ks-key-alias "$ANDROID_KEY_ALIAS"
+    --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD)
+  signed=true
 else
   export DOMOLIA_KEY_PASSWORD="$(openssl rand -hex 24)"
   keytool -genkeypair -noprompt -keystore "$tmp/key.p12" -storetype PKCS12 \
     -storepass:env DOMOLIA_KEY_PASSWORD -alias preview -keyalg RSA -keysize 3072 -validity 3650 \
     -dname "CN=Domolia Preview"
+  sign_args=(--ks "$tmp/key.p12" --ks-pass env:DOMOLIA_KEY_PASSWORD)
 fi
-"$tools/apksigner" sign --ks "$tmp/key.p12" --ks-pass env:DOMOLIA_KEY_PASSWORD \
-  --out "$apk" "$tmp/aligned.apk"
+"$tools/apksigner" sign "${sign_args[@]}" --out "$apk" "$tmp/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 "$tools/zipalign" -c -P 16 4 "$apk"
 "$tools/aapt2" dump badging "$apk" > "$tmp/info"
 grep -F "package: name='fr.domolia.story'" "$tmp/info"
 grep -F "launchable-activity: name='fr.domolia.story.ReaderActivity'" "$tmp/info"
-for part in classes.dex assets/index.html assets/ui.js assets/story.js assets/requests.js assets/traces.js assets/logview.js; do
+grep -F "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'" "$tmp/info"
+for part in classes.dex assets/index.html assets/ui.js assets/story.js assets/requests.js assets/traces.js assets/logview.js assets/i18n.js assets/updates.js; do
   unzip -p "$apk" "$part" > "$tmp/part"
   test -s "$tmp/part"
 done
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  echo "signed=$signed" >> "$GITHUB_OUTPUT"
+fi
 sha256sum "$apk"

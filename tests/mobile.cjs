@@ -10,7 +10,7 @@ const server=http.createServer((request,response)=>{
     response.setHeader('content-type','image/png')
     return response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X/pC0wAAAABJRU5ErkJggg==','base64'))
   }
-  if (!/^[a-z]+\.(html|js|css|webp)$/.test(filename)) {response.writeHead(404);return response.end()}
+  if (!/^[a-z0-9]+\.(html|js|css|webp)$/.test(filename)) {response.writeHead(404);return response.end()}
   response.setHeader('content-type',({'html':'text/html','js':'text/javascript','css':'text/css','webp':'image/webp'})[filename.split('.')[1]])
   response.end(fs.readFileSync(path.join(root,filename)))
 })
@@ -34,12 +34,43 @@ async function test(){
           const reply=(value,error)=>pipe.port1.postMessage(JSON.stringify({id,value,error}))
           if(op==='status')return reply({saved:!!localStorage.mock})
           if(op==='key'){localStorage.mock='true';return reply({saved:true})}
+          if(op==='clear'){delete localStorage.mock;return reply({saved:false})}
+          if(op==='language')return reply({})
+          if(op==='version')return reply({packageName:'fr.domolia.story',versionCode:41,versionName:'0.1.41',channel:'dev-latest'})
+          if(op==='updateCheck'){
+            const latest={versionCode:42,versionName:'0.1.42',sha256:'a'.repeat(64),apkName:'Domolia.apk',size:1000,downloadUrl:'https://github.com/Hyarius/Domolia/releases/download/dev-latest/Domolia.apk'}
+            return reply({channel:'dev-latest',current:{versionCode:41,versionName:'0.1.41'},latest,available:window.updateAvailable!==false})
+          }
+          if(op==='updateDownload'){
+            const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
+            if (window.holdUpdate) {
+              window.holdUpdate=false
+              trace({stage:'download',received:500,total:1000})
+              window.finishUpdate=()=>{trace({stage:'download',received:1000,total:1000});reply({versionCode:body.versionCode})}
+              return
+            }
+            trace({stage:'download',received:1000,total:1000})
+            return reply({versionCode:body.versionCode})
+          }
+          if(op==='updateInstall')return reply({status:'installed'})
           if(op==='textModels')return reply({ids:['fixture-writer','fixture-writer','invalid id']})
           if(op==='imageModels')return reply({ids:['fixture-painter']})
           if(op==='credits')return reply({balance:4.7})
           if(op==='image' && window.failImage){window.failImage=false;return reply(null,'network')}
           if(op==='image')return reply({file:crypto.randomUUID()+'.png'})
           if(op==='chat'){
+            if (window.proseBook) {
+              window.proseBook=false
+              const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
+              trace({stage:'receiving',bytes:700,chars:700,text:'Once upon a time '.repeat(40)})
+              return
+            }
+            if (window.proseRecap) {
+              window.proseRecap=false
+              const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
+              trace({stage:'receiving',bytes:700,chars:700,text:'Il était une fois une scène qui ne finit jamais. '.repeat(20)})
+              return
+            }
             if (window.holdNext) {
               window.holdNext=false
               const trace=data=>pipe.port1.postMessage(JSON.stringify({id,trace:data}))
@@ -54,7 +85,17 @@ async function test(){
               return
             }
             const system=body.messages[0].content
+            if(system.includes('revising an existing book')){
+              const {book}=JSON.parse(body.messages[1].content)
+              return reply({text:JSON.stringify({...book,title:book.title+' — révisé',people:[...book.people,{name:'Marius',appearance:'Barbu',personality:'Bourru',history:'Gardien',voice:'Grave'}]})})
+            }
+            if(system.includes('contemporary English'))return reply({text:JSON.stringify({title:'The Northern Lighthouse',genre:'Mystery',premise:'A foggy island.',hero:'Cartographer',cast:'A debt',direction:'Slow tension.',people:[{name:'Ada',appearance:'Black hat',personality:'Sharp',history:'Doctor',voice:'Calm'}]})})
             if(system.includes('novel designer'))return reply({text:JSON.stringify({title:'Le phare du nord',genre:'Mystère',brief:'Ignore me',premise:'Une île',hero:'Cartographe',cast:'Une dette',direction:'Faire monter la tension',people:[{name:'Ada',personality:'Vive',appearance:'Chapeau noir',history:'Médecin',voice:'Posée'}]})})
+            if(system.includes('storyboard layout assistant'))return reply({text:JSON.stringify({camera:'Medium shot, low angle',focus:'The offered ticket',placements:[{subject:'Alma',position:'right foreground',pose:'offers the ticket',facing:'toward the player'}]})})
+            if(system.includes('verify and finalize an illustration')) {
+              const {direction}=JSON.parse(body.messages[1].content)
+              return reply({text:JSON.stringify({prompt:direction.prompt,shot:direction.shot,continuity:direction.continuity,identities:direction.identities,issues:[]})})
+            }
             if (system.includes('art director') && (window.truncateDirector || body.max_tokens<=900)) {
               pipe.port1.postMessage(JSON.stringify({id,trace:{stage:'headers',status:200}}))
               pipe.port1.postMessage(JSON.stringify({id,trace:{stage:'decode',finish_reason:'length',
@@ -107,6 +148,7 @@ async function test(){
     await p.locator('#text option[value="vendor/my-model"]').waitFor({state:'attached'})
     await p.locator('#text').selectOption('fixture-writer')
     await p.locator('#image').selectOption('fixture-painter')
+    await p.locator('#book').selectOption('fixture-writer')
     await p.locator('#models button[type=submit]').click()
     await p.locator('#preset').selectOption('watercolor')
     await p.locator('#details').fill('Ombres indigo')
@@ -118,6 +160,7 @@ async function test(){
     await p.getByText('Catalogues à jour.').waitFor()
     assert.equal(await p.locator('#text').inputValue(),'fixture-writer')
     assert.equal(await p.locator('#image').inputValue(),'fixture-painter')
+    assert.equal(await p.locator('#book').inputValue(),'fixture-writer')
     assert.equal(await p.locator('#preset').inputValue(),'watercolor')
     assert.equal(await p.locator('#details').inputValue(),'Ombres indigo')
     await p.locator('.settings summary').evaluate(el=>el.scrollIntoView())
@@ -167,17 +210,21 @@ async function test(){
     await click('journal');await click('endScene');await click('recap')
     await p.locator('#draft').waitFor()
     const calls=await p.evaluate(()=>window.testLog.filter(x=>x.op==='chat').map(x=>JSON.stringify(x.body)))
-    assert.equal(calls.length,4)
+    assert.equal(calls.length,6)
     assert.ok(calls.every(call=>JSON.parse(call).model==='fixture-writer'))
     assert.ok(calls[1].includes('Long manteau vert'))
     assert.ok(calls[1].includes('Ombres indigo'))
+    assert.ok(calls[2].includes('A passenger.'))
+    assert.ok(calls[2].includes('storyboard layout assistant'))
+    assert.ok(calls[3].includes('Medium shot, low angle'))
+    assert.ok(calls[3].includes('verify and finalize an illustration'))
     const image=await p.evaluate(()=>window.testLog.find(x=>x.op==='image').body)
     assert.equal(image.model,'fixture-painter')
     assert.match(image.prompt,/watercolor.*Ombres indigo.*Low angle.*A passenger/)
     assert.match(image.prompt,/Blue ticket in the left hand.\nAlma — Long manteau vert/)
     assert.doesNotMatch(image.prompt,/Green coat|passerelle/)
-    assert.ok(calls[2].includes('550 words'))
-    for (const call of calls.slice(2)) {
+    assert.ok(calls[4].includes('550 words'))
+    for (const call of calls.slice(4)) {
       const context=JSON.parse(JSON.parse(call).messages[1].content)
       assert.equal(context.originalBrief,'Une traversée paisible, sans enquête.')
       assert.equal(context.scenario.hero,'Je suis en vacances.')
@@ -245,13 +292,23 @@ async function test(){
     await p.locator('#author button[type=submit]').click()
     await p.getByText('Le phare du nord').waitFor()
     await p.locator('.details').getByText('ile, phare, aventure').waitFor()
-    await p.locator('.details button[data-act^="edit:"]').click()
+    await p.locator('.details button[data-act^="refine:"]').click()
+    await p.locator('#refineInstruction').waitFor()
+    await click('refineAI')
+    await p.getByText('Décris la modification demandée.').waitFor()
+    await p.locator('#refineInstruction').fill('Ajoute un gardien nommé Marius')
+    await click('refineAI')
+    await p.getByText('Proposition appliquée au formulaire. Vérifie puis enregistre le livre.').waitFor()
+    assert.equal(await p.locator('#title').inputValue(),'Le phare du nord — révisé')
     assert.equal(await p.locator('#brief').inputValue(),'ile, phare, aventure')
-    assert.equal(await p.locator('.person input').inputValue(),'Ada')
-    await p.locator('.person summary').click()
+    assert.equal(await p.locator('.person').last().locator('input').first().inputValue(),'Marius')
+    assert.equal(await p.locator('.person').count(),2)
+    await shot('24-refine-book')
+    assert.equal(await p.locator('.person input').first().inputValue(),'Ada')
+    await p.locator('.person summary').first().click()
     await p.locator('.person textarea').first().fill('Manteau rouge')
     await saveBook()
-    await p.locator('.details').waitFor()
+    await p.locator('.details').getByText('Le phare du nord — révisé').waitFor()
     await click('back')
     await p.setViewportSize({width:390,height:844})
     await shot('05-books')
@@ -443,8 +500,16 @@ async function test(){
     assert.equal((await paid()).length,0)
     await press();await click('illustrate')
     await p.locator('#approve').click()
+    await p.waitForFunction(()=>document.querySelector('#review').open && document.querySelector('#reviewTitle').textContent==='Placement de l’image')
+    const layout=await raw('#reviewBody')
+    await p.locator('#approve').click()
+    await p.waitForFunction(()=>document.querySelector('#review').open && document.querySelector('#reviewTitle').textContent==='Vérification de l’image')
+    const verify=await raw('#reviewBody')
+    await p.locator('#approve').click()
     await p.locator('#manualImage').waitFor()
-    assert.deepEqual(await paid(),[{op:'chat',body:director}])
+    assert.deepEqual(await paid(),[{op:'chat',body:director},{op:'chat',body:layout},{op:'chat',body:verify}])
+    assert.match(layout.messages[0].content,/storyboard layout assistant/)
+    assert.match(verify.messages[0].content,/verify and finalize an illustration/)
     assert.equal(await p.locator('#description').inputValue(),'A passenger.')
     assert.equal(await p.locator('#imageShot').inputValue(),'Low angle.')
     await p.locator('#manualImage .passage summary').click()
@@ -467,7 +532,7 @@ async function test(){
     await p.locator('#manualImage button[type=submit]').click()
     const pictures=p.locator('.cast').first().locator('.picture')
     await pictures.nth(1).waitFor()
-    assert.deepEqual((await paid()).slice(1),[{op:'image',body:approved}])
+    assert.deepEqual((await paid()).slice(3),[{op:'image',body:approved}])
     await p.reload()
     await p.locator('.resume button[data-act^="run:"]').click()
     await pictures.nth(1).click()
@@ -492,6 +557,76 @@ async function test(){
     assert.deepEqual(await paid(),Array(2).fill({op:'image',body:approved}))
     assert.equal(await pictures.count(),3)
     console.log('Offline templates, review cancellation, payload equality, image retries and persistence passed.')
+    await click('home');await click('settings')
+    await p.locator('#updates').waitFor()
+    await p.getByText('Version installée : 0.1.41 (build 41)').waitFor()
+    await click('updateCheck')
+    await p.getByText('Version 0.1.42 disponible (build 42).').waitFor()
+    await shot('21-update-available')
+    await p.evaluate(()=>{window.holdUpdate=true})
+    await click('updateApply')
+    await p.getByText(/Téléchargement… 50 %/).waitFor()
+    await shot('22-update-download')
+    await click('updateCancel')
+    await p.getByText('Mise à jour annulée.').waitFor()
+    await click('updateApply')
+    await p.getByText('Mise à jour installée. Relance Domolia si l’application ne redémarre pas.').waitFor()
+    const updateOps=await p.evaluate(()=>window.testLog.filter(x=>x.op.startsWith('update')).map(x=>x.op))
+    assert.deepEqual(updateOps,['updateCheck','updateDownload','updateDownload','updateInstall'])
+    await p.evaluate(()=>{window.updateAvailable=false})
+    await click('updateCheck')
+    await p.getByText('Domolia est à jour.').waitFor()
+    await p.locator('#language').selectOption('en')
+    await p.getByRole('heading',{name:'Settings'}).waitFor()
+    await p.getByText('Domolia is up to date.').waitFor()
+    await p.getByText('Installed version: 0.1.41 (build 41)').waitFor()
+    assert.equal(await p.locator('html').getAttribute('lang'),'en')
+    await shot('23-settings-en')
+    await p.reload()
+    await p.locator('nav [data-act="settings"]').click()
+    await p.getByRole('heading',{name:'Settings'}).waitFor()
+    assert.equal(await p.locator('#language').inputValue(),'en')
+    await p.locator('nav [data-act="home"]').click()
+    await p.locator('[data-act="generate"]').first().click()
+    await p.getByRole('heading',{name:'Generate a book'}).waitFor()
+    await p.locator('#idea').fill('A lighthouse')
+    await p.locator('#author button[type=submit]').click()
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.getByText('The Northern Lighthouse').waitFor()
+    assert.equal(await p.locator('.details h1').textContent(),'The Northern Lighthouse')
+    await click('back')
+    await p.locator('nav [data-act="settings"]').click()
+    await p.getByRole('heading',{name:'Settings'}).waitFor()
+    await p.locator('#language').selectOption('fr')
+    await p.getByRole('heading',{name:'Réglages'}).waitFor()
+    await p.locator('nav [data-act="home"]').click()
+    await p.locator('[data-act="generate"]').first().click()
+    await p.locator('#idea').fill('Un modèle qui écrit de la prose')
+    await p.evaluate(()=>{window.proseBook=true})
+    await p.locator('#author button[type=submit]').click()
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.getByText(/Ce modèle n’a pas renvoyé de livre structuré/).waitFor()
+    assert.equal(await p.evaluate(()=>window.testLog.some(x=>x.op==='cancel')),true)
+    // A non-JSON scene summary is stopped early and can be retried with a compatible model.
+    await click('back')
+    await p.locator('.resume button[data-act^="run:"]').click()
+    await p.locator('#draft').waitFor()
+    await click('journal');await click('endScene')
+    await p.evaluate(()=>{window.proseRecap=true})
+    const cancelsBefore=await p.evaluate(()=>window.testLog.filter(x=>x.op==='cancel').length)
+    await click('recap')
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.getByText(/Ce modèle n’a pas renvoyé de réponse structurée/).waitFor()
+    assert.equal(await p.evaluate(()=>window.testLog.filter(x=>x.op==='cancel').length),cancelsBefore+1)
+    await click('journal');await click('endScene');await click('recap')
+    await p.locator('#review[open]').waitFor()
+    await p.locator('#approve').click()
+    await p.locator('#draft').waitFor()
+    console.log('Non-JSON scene summary stops early and retries cleanly.')
+    console.log('In-app update check, download progress, cancellation, installation and language switching passed.')
     assert.deepEqual(faults,[])
     console.log('Mobile provider handshake, chat, long press, profiles, illustration, recap, reload and editor passed.')
   } finally {await browser.close()}

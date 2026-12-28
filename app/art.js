@@ -1,12 +1,21 @@
+import { t } from './i18n.js'
+
 // Device-wide settings are separate from portable books and playthroughs.
-export const styles = {
-  ink: ['Roman graphique', 'Graphic novel, expressive ink contours, broad gouache shadows, subtle paper grain'],
-  watercolor: ['Aquarelle', 'Transparent watercolor washes, lost edges, luminous paper whites, delicate pencil detail'],
-  anime: ['Anime', 'Hand-drawn anime frame, crisp linework, cel shading, layered painted backgrounds'],
-  manga: ['Manga noir et blanc', 'Monochrome manga, varied brush lines, deep blacks, fine screentones, white highlights'],
-  painting: ['Peinture numérique', 'Digital oil painting, textured brushwork, atmospheric perspective, sculpted light'],
-  cinema: ['Cinéma', 'Cinematic film still, natural proportions, motivated lighting, fine 35mm grain'],
-  custom: ['Style libre', '']
+const stylePrompts = {
+  ink: 'Graphic novel, expressive ink contours, broad gouache shadows, subtle paper grain',
+  watercolor: 'Transparent watercolor washes, lost edges, luminous paper whites, delicate pencil detail',
+  anime: 'Hand-drawn anime frame, crisp linework, cel shading, layered painted backgrounds',
+  hentai: 'Hentai anime illustration, voluptuous expressive anatomy, glossy highlights, rich detailed shading, vivid faces and eyes, bold linework',
+  manga: 'Monochrome manga, varied brush lines, deep blacks, fine screentones, white highlights',
+  painting: 'Digital oil painting, textured brushwork, atmospheric perspective, sculpted light',
+  cinema: 'Cinematic film still, natural proportions, motivated lighting, fine 35mm grain',
+  custom: ''
+}
+export const styles = {}
+for (const [id, prompt] of Object.entries(stylePrompts)) {
+  const entry = [null, prompt]
+  Object.defineProperty(entry, 0, { enumerable: true, get: () => t(`style.${id}`) })
+  styles[id] = entry
 }
 export const defaultArt = {preset:'ink', details:''}
 export const validArt = art => !!art && typeof art.preset === 'string' && Object.hasOwn(styles,art.preset) &&
@@ -61,7 +70,7 @@ export const placeholderPrompt = value => {
 }
 
 export function adultDrawing(adult, art=defaultArt) {
-  return adult && ['ink','watercolor','anime','manga','painting'].includes(art.preset)
+  return adult && ['ink','watercolor','anime','hentai','manga','painting'].includes(art.preset)
 }
 
 export const IMAGE_LIMIT=1500
@@ -99,15 +108,25 @@ export function directedDetails(data, portraits) {
   return details.filter(Boolean).join('\n')
 }
 
-function imagePrefix(adult,art) {
+function modelPromptPrefix(model) {
+  const id=String(model ?? '')
+  if (/^pony-diffusion/i.test(id)) return 'score_9, score_8_up, score_7_up, '
+  if (/^(?:wai-illustrious|hassaku-xl|noobai-xl)/i.test(id)) return 'masterpiece, best quality, '
+  return ''
+}
+
+function imagePrefix(adult,art=defaultArt,model='') {
   const safety = !adult ? 'General audience, fully clothed.' : adultDrawing(adult,art)
-    ? 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Keep the stated clothing and natural pose.'
+    ? art.preset==='hentai'
+      ? 'Stylized non-photorealistic illustration, explicit uncensored hentai style. Consenting fictional adults 18+ only. Render the established pose, nudity, sexual acts and expressions directly and faithfully; no censor bars, mosaic, invented clothing, covering props, steam, modesty framing or crops hiding the scene.'
+      : 'Stylized non-photorealistic illustration. Consenting fictional adults 18+ only. Render the established clothing or nudity faithfully with a sensual, expressive pose; do not censor with invented clothing, props, shadows or crops.'
     : 'Consenting fictional adults 18+ only. No photorealistic nudity.'
-  return [visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
+  return [modelPromptPrefix(model)+visualStyle(art), safety, 'One square frame, no text or watermark. Scene clothing and pose take priority over habitual outfits.'].join(' ')
 }
 
 export function remainingSpace(adult,art) {
-  return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-1
+  // Reserve room for the longest model-specific trigger prefix.
+  return IMAGE_LIMIT-[...imagePrefix(adult,art)].length-33
 }
 
 export function compose(data, model, adult, art) {
@@ -117,7 +136,7 @@ export function compose(data, model, adult, art) {
     .filter(p=>validIdentities([p])).slice(0,4)
     .map(({name,look})=>({name,look:stableTraits(look)})).filter(p=>p.look)
   const scene=[shot,description].filter(Boolean).join(' ')
-  const prompt=[imagePrefix(adult,art)+' '+scene,details].filter(Boolean).join('\n')
+  const prompt=[imagePrefix(adult,art,model)+' '+scene,details].filter(Boolean).join('\n')
   const length=[...prompt].length
   const overflow=Math.max(0,length-IMAGE_LIMIT)
   // Preserve the full draft for editing. A shortened payload must never be sent.

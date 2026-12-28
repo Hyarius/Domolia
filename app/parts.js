@@ -1,4 +1,5 @@
-import { rhythms, profileFields, inputModes } from './story.js'
+import { rhythms, profileFields, inputModes, isNarrator } from './story.js'
+import { t } from './i18n.js'
 
 export const e = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -33,11 +34,11 @@ export function button(action,label,name,cls='primary') {
   return `<button type="button" class="${cls}" data-act="${e(action)}">${name ? icon(name) : ''}${e(label)}</button>`
 }
 export function nav(active) {
-  return `<nav>${[['home','book','Histoires'],['library','pages','Livres'],['settings','settings','Réglages']]
-    .map(([id,img,text]) => `<button data-act="${id}" ${active===id?'aria-current="page"':''}>${icon(img)}${text}</button>`).join('')}</nav>`
+  return `<nav>${[['home','book','nav.home'],['library','pages','nav.library'],['settings','settings','nav.settings']]
+    .map(([id,img,key]) => `<button data-act="${id}" ${active===id?'aria-current="page"':''}>${icon(img)}${e(t(key))}</button>`).join('')}</nav>`
 }
 export function heading(title, back='back', actions='') {
-  return `<header>${control(back,'back','Retour','plain')}<h2>${e(title)}</h2>${actions}</header>`
+  return `<header>${control(back,'back',t('common.back'),'plain')}<h2>${e(title)}</h2>${actions}</header>`
 }
 export function field(key,label,value,limit,rows=0,placeholder='',required=false) {
   const attrs = `id="${key}" name="${key}" maxlength="${limit}" placeholder="${e(placeholder)}" ${required?'required':''}`
@@ -46,70 +47,82 @@ export function field(key,label,value,limit,rows=0,placeholder='',required=false
     `<input type="text" ${attrs} value="${e(value)}">`}</label>`
 }
 export function slider(value) {
-  return `<section class="slider"><div class="row"><label for="pace">Rythme</label><strong id="paceLabel">${rhythms[value][0]}</strong></div>
-    <input id="pace" aria-label="Rythme de narration" type="range" min="0" max="4" step="1" value="${value}">
-    <div class="row small"><span>Je participe</span><span>Je lis</span></div>
-    <p id="paceHint">${rhythms[value][1]}</p></section>`
+  return `<section class="slider"><div class="row"><label for="pace">${e(t('slider.pace'))}</label><strong id="paceLabel">${e(rhythms[value][0])}</strong></div>
+    <input id="pace" aria-label="${e(t('slider.paceAria'))}" type="range" min="0" max="4" step="1" value="${value}">
+    <div class="row small"><span>${e(t('slider.participate'))}</span><span>${e(t('slider.read'))}</span></div>
+    <p id="paceHint">${e(rhythms[value][1])}</p></section>`
 }
-export function editForm(t, active=false) {
-  const premise=field('premise','Situation de départ',t.premise,9000,4,'Où commence ton histoire ?',true)
-  const briefFirst=active||!!t.brief
+export function editForm(book, active=false) {
+  const premise=field('premise',t('field.premise'),book.premise,9000,4,t('field.premisePlaceholder'),true)
+  const briefFirst=active||!!book.brief
   return `<form id="edit" class="pad stack">
-    ${active?'<p class="hint">Les corrections s’appliquent aux prochaines réponses de cette histoire. Le livre d’origine et les messages déjà lus restent inchangés.</p>':field('title','Titre',t.title,90,0,'Le nom de ton histoire',true)}
+    ${active?`<p class="hint">${e(t('edit.reframeHint'))}</p>`:field('title',t('field.title'),book.title,90,0,t('field.titlePlaceholder'),true)}
     ${briefFirst?'':premise}
-    <div>${field('brief','Mon idée de départ',t.brief||'',6000,4,'Les règles de ton univers, le ton et ce que tu veux absolument garder…')}
-    <p class="hint">Ce texte est transmis tel quel à chaque tour et reste prioritaire sur les ajouts de l’IA.</p></div>
+    <div>${field('brief',t('field.brief'),book.brief||'',6000,4,t('field.briefPlaceholder'))}
+    <p class="hint">${e(t('field.briefHint'))}</p></div>
     ${briefFirst?premise:''}
-    ${field('hero','Mon personnage',t.hero,4000,3,'Identité, apparence, rôle…')}
-    ${field('genre','Genre',t.genre,40,0,'Polar, romance, fantasy…')}
-    ${field('cast','Liens, secrets et contexte supplémentaire',t.cast,9000,4,'Noms, apparences, liens, motivations…')}
-    <div><h3>Personnages préparés</h3><div id="people">${(t.people||[]).map(profileEditor).join('')}</div>
-      ${button('addPerson','Ajouter un personnage','plus','text')}</div>
-    ${field('direction','Consignes au narrateur',t.direction,4500,3,'Style, rebondissements souhaités, sujets à éviter…')}
-    ${slider(t.pace)}
-    <label class="toggle"><input id="adult" type="checkbox" ${t.adult?'checked':''}>
-      <span><b>Fiction adulte · 18+</b><small>Je confirme avoir 18 ans ou plus. Intimité entre adultes fictifs consentants uniquement.</small></span></label>
-    ${active?'':'<p class="hint">Les changements s’appliqueront aux nouvelles histoires. Ton idée sera incluse dans le fichier JSON du livre.</p>'}
+    ${field('hero',t('field.hero'),book.hero,4000,3,t('field.heroPlaceholder'))}
+    ${field('genre',t('field.genre'),book.genre,40,0,t('field.genrePlaceholder'))}
+    ${field('cast',t('field.cast'),book.cast,9000,4,t('field.castPlaceholder'))}
+    <div><h3>${e(t('field.peopleTitle'))}</h3><div id="people">${(book.people||[]).map(profileEditor).join('')}</div>
+      ${button('addPerson',t('field.addPerson'),'plus','text')}</div>
+    ${field('direction',t('field.direction'),book.direction,4500,3,t('field.directionPlaceholder'))}
+    ${slider(book.pace)}
+    <label class="toggle"><input id="adult" type="checkbox" ${book.adult?'checked':''}>
+      <span><b>${e(t('field.adultTitle'))}</b><small>${e(t('field.adultConfirmEdit'))}</small></span></label>
+    ${active?'':`<p class="hint">${e(t('field.editHint'))}</p>`}
   </form>`
 }
 
 export function bubbles(current) {
   return current.lines.map(l => {
     const mine = l.role === 'player'
-    const narrator = !mine && l.speaker.toLowerCase() === 'narrateur'
+    const narrator = !mine && isNarrator(l.speaker)
     const tone = [...l.speaker].reduce((n,c) => n + c.codePointAt(0),0) % 5
+    const label = mine ? t('role.player') : narrator ? t('role.narrator') : l.speaker
     return `<div class="line ${mine?'mine':narrator?'voice':'cast tone'+tone}">
       <button class="bubble" data-line="${l.id}" aria-haspopup="dialog">
-      <span class="by">${narrator?icon('feather'):''}${e(l.speaker)}${mine&&l.mode&&l.mode!=='auto'?' · '+inputModes[l.mode]:''}</span><span class="speech">${e(l.text)}</span></button>
+      <span class="by">${narrator?icon('feather'):''}${e(label)}${mine&&l.mode&&l.mode!=='auto'?' · '+e(inputModes[l.mode]):''}</span><span class="speech">${e(l.text)}</span></button>
       ${current.pictures.filter(p => p.anchor === l.id).map(p =>
-        `<button class="picture" data-act="zoom:${p.file}"><img src="pictures/${p.file}" alt="Illustration de la scène"></button>`).join('')}
+        `<button class="picture" data-act="zoom:${p.file}"><img src="pictures/${p.file}" alt="${e(t('chat.pictureAlt'))}"></button>`).join('')}
       </div>`
   }).join('')
 }
 
 export function profileEditor(person={}) {
   const prefix='c'+crypto.randomUUID()
-  const labels={name:'Nom',...profileFields}
-  return `<details class="panel person" ${person.name?'':'open'}><summary>${e(person.name||'Nouveau personnage')}</summary>
+  const labels={name:t('field.name'),...profileFields}
+  return `<details class="panel person" ${person.name?'':'open'}><summary>${e(person.name||t('field.newPerson'))}</summary>
     <div class="stack">${Object.entries(labels).map(([key,label])=>field(prefix+key,label,person[key]||'',key==='name'?60:1800,key==='name'?0:2)).join('')}
-    ${button('dropPerson','Retirer le personnage','trash','text danger')}</div></details>`
+    ${button('dropPerson',t('field.dropPerson'),'trash','text danger')}</div></details>`
+}
+
+export function refinePanel() {
+  return `<section class="panel stack refinePanel">
+    <h3>${e(t('refine.title'))}</h3>
+    <p class="hint">${e(t('refine.hint'))}</p>
+    <label class="field"><span>${e(t('refine.label'))}</span>
+      <textarea id="refineInstruction" maxlength="2000" rows="3" placeholder="${e(t('refine.placeholder'))}"></textarea></label>
+    <button type="button" class="secondary" data-act="refineAI">${icon('sparkle')}${e(t('refine.button'))}</button>
+    <p class="hint">${e(t('refine.note'))}</p>
+  </section>`
 }
 
 export function ideaForm(data,saved,error) {
   return `<form class="stack pad" id="author">
-    ${field('idea','Ton idée en quelques mots',data.idea,6000,6,'Ex. Je me réveille sur un bateau sans équipage. Ma sœur disparue me parle à la radio. Ambiance polar des années 80.',true)}
+    ${field('idea',t('idea.label'),data.idea,6000,6,t('idea.placeholder'),true)}
     ${slider(data.pace)}
-    <label class="toggle"><input id="adult" type="checkbox" ${data.adult?'checked':''}><span><b>Fiction adulte · 18+</b>
-    <small>Je confirme avoir 18 ans ou plus. Uniquement entre adultes fictifs consentants.</small></span></label>
-    <p class="hint">Un appel à OpenUncensored prépare le contexte et les personnages. Ton idée restera dans le livre et guidera chaque scène. Tu pourras la modifier avant de jouer.</p>
-    ${saved?`<button class="primary" type="submit">${icon('sparkle')}Générer le livre</button>`:button('authorKey','Saisir ma clé API','key')}
+    <label class="toggle"><input id="adult" type="checkbox" ${data.adult?'checked':''}><span><b>${e(t('field.adultTitle'))}</b>
+    <small>${e(t('field.adultConfirmIdea'))}</small></span></label>
+    <p class="hint">${e(t('idea.hint'))}</p>
+    ${saved?`<button class="primary" type="submit">${icon('sparkle')}${e(t('idea.generate'))}</button>`:button('authorKey',t('settings.enterKey'),'key')}
     <div id="authorError" role="alert">${error?`<section class="panel stack">
-      <h3>Le livre n’a pas été enregistré</h3><p>${e(error)}</p>
-      <p class="hint">Ton idée est conservée. Tu peux reprendre les éléments lisibles et les corriger sans nouvel appel.</p>
-      ${button('recoverBook','Ouvrir le brouillon','edit','secondary')}
-      ${button('writeSimple','Réessayer sans flux · payant','retry','text')}
+      <h3>${e(t('idea.errorTitle'))}</h3><p>${e(error)}</p>
+      <p class="hint">${e(t('idea.errorHint'))}</p>
+      ${button('recoverBook',t('idea.recover'),'edit','secondary')}
+      ${button('writeSimple',t('idea.writeSimple'),'retry','text')}
       </section>`:''}</div>
-    <div><p class="hint">Ton idée reste sur cet appareil jusqu’à l’enregistrement du livre ou son effacement.</p>
-      ${button('clearIdea','Effacer le brouillon','trash','text')}</div>
+    <div><p class="hint">${e(t('idea.localHint'))}</p>
+      ${button('clearIdea',t('idea.clearDraft'),'trash','text')}</div>
   </form>`
 }
