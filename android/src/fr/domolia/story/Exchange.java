@@ -49,7 +49,7 @@ final class Exchange {
     private String safe(String value) {
         String text = value.replace(key, "[masqué]")
                 .replaceAll("(?i)\\bBearer\\s+[^\\s\"',}]+", "Bearer [masqué]")
-                .replaceAll("(?i)\\b(?:ou|sk|pst)-[a-z0-9._-]{6,}", "[masqué]");
+                .replaceAll("(?i)\\b(?:ou|sk)-[a-z0-9._-]{6,}", "[masqué]");
         if (text.length() <= CAP) return text;
         return text.substring(0, CAP) + "… [tronqué]";
     }
@@ -102,8 +102,7 @@ final class Exchange {
     }
 
     JSONObject execute(HttpsURLConnection connection, JSONObject body, String command) throws Exception {
-        boolean novelAi = command.equals("novelaiImage");
-        boolean image = command.equals("image") || novelAi;
+        boolean image = command.equals("image");
         boolean catalog = command.equals("textModels") || command.equals("imageModels");
         boolean check = command.equals("credits") || catalog;
         boolean stream = command.equals("chat") && body.optBoolean("stream", false);
@@ -115,7 +114,7 @@ final class Exchange {
         connection.setRequestProperty("Accept", stream ? "text/event-stream, application/json" : "application/json");
         byte[] bytes = null;
         if (!check) {
-            if (image && !novelAi) body.put("n", 1).put("response_format", "b64_json");
+            if (image) body.put("n", 1).put("response_format", "b64_json");
             bytes = body.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length > 512 * 1024) throw new Provider.Failure("size");
             connection.setRequestMethod("POST");

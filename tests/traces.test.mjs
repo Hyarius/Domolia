@@ -58,7 +58,6 @@ test('account settings, binary files and known secret formats never enter diagno
   call.end()
   assert.ok(!JSON.stringify(log.export(true)).includes('test-secret'))
   assert.ok(!scrub('data:image/png;base64,ZW5jb2RlZA==').includes('ZW5jb2RlZA'))
-  assert.ok(!scrub('pst-secret-novelai-token').includes('pst-secret-novelai-token'))
   const check=log.begin('credits','credits',{})
   check.received({balance:5678.98});check.end()
   assert.ok(!JSON.stringify(log.export()).includes('5678.98'))

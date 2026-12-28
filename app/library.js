@@ -7,8 +7,7 @@ import { newId, models, profileFields, inputModes,
 
 export const blank = () => ({id: newId(), title:'', genre:'', premise:'', hero:'', cast:'', direction:'', brief:'', pace:2, adult:false})
 export const languages = ['fr', 'en']
-export const initial = () => ({version:1, language:'fr', imageProvider:'openuncensored', novelai:{negative:''},
-  templates:[], runs:[], models:{...models}, art:{...defaultArt}})
+export const initial = () => ({version:1, language:'fr', templates:[], runs:[], models:{...models}, art:{...defaultArt}})
 export const filePattern = /^[0-9a-f-]{36}[.](png|jpeg|webp)$/
 const idPattern = /^[0-9a-f-]{36}$/
 const string = (s, limit) => typeof s === 'string' && s.length <= limit
@@ -49,12 +48,8 @@ export function validate(data) {
     const ids = new Set()
     const unique = id => idPattern.test(id) && !ids.has(id) && ids.add(id)
     if (data.version === 1 && (data.language === undefined || validLanguage(data.language)) &&
-        (data.imageProvider === undefined || ['openuncensored', 'novelai'].includes(data.imageProvider)) &&
-        (data.novelai === undefined || (data.novelai !== null && typeof data.novelai === 'object' && !Array.isArray(data.novelai) &&
-          (data.novelai.negative === undefined || string(data.novelai.negative, 500)))) &&
         (data.art === undefined || validArt(data.art)) && validModel(data.models.text) && validModel(data.models.image) &&
         (data.models.book === undefined || validModel(data.models.book)) &&
-        (data.models.novelai === undefined || validModel(data.models.novelai)) &&
         Array.isArray(data.templates) && data.templates.every(t => unique(t.id) && validSpec(t) && !t.opening) &&
         Array.isArray(data.runs) && data.runs.every(r => unique(r.id) && validSpec(r.spec) && validProfiles(r.profiles) &&
           typeof r.pending === 'boolean' && Number.isFinite(r.updated) && pace(r.pace) && string(r.notes,MAX_NOTES) &&

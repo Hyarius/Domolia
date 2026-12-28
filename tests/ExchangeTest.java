@@ -126,29 +126,6 @@ public final class ExchangeTest {
         JSONObject pictures = Provider.catalog(run(images, "imageModels"), true);
         check("GET".equals(images.getRequestMethod()) && images.request.size() == 0);
         check("[\"paint\"]".equals(pictures.getJSONArray("ids").toString()));
-        JSONObject nai = NovelAi.payload(new JSONObject().put("prompt", "A quiet harbor.")
-                .put("model", "nai-diffusion-5-full").put("negative", "lowres").put("seed", 42), 7);
-        check("nai-diffusion-5-full".equals(nai.getString("model")));
-        check("generate".equals(nai.getString("action")));
-        check("A quiet harbor.".equals(nai.getString("input")));
-        JSONObject naiParams = nai.getJSONObject("parameters");
-        check(naiParams.getInt("params_version") == 4 && naiParams.getInt("width") == 1024
-                && naiParams.getInt("height") == 1024 && naiParams.getLong("seed") == 42
-                && "lowres".equals(naiParams.getString("negative_prompt"))
-                && "A quiet harbor.".equals(naiParams.getJSONObject("v4_prompt")
-                        .getJSONObject("caption").getString("base_caption"))
-                && "lowres".equals(naiParams.getJSONObject("v4_negative_prompt")
-                        .getJSONObject("caption").getString("base_caption")));
-        JSONObject nai3 = NovelAi.payload(new JSONObject().put("prompt", "x")
-                .put("model", "nai-diffusion-3").put("seed", 1), 2);
-        check(nai3.getJSONObject("parameters").getInt("params_version") == 3
-                && !nai3.getJSONObject("parameters").has("v4_prompt"));
-        boolean rejected = false;
-        try { NovelAi.payload(new JSONObject().put("prompt", "x").put("width", 100), 1); }
-        catch (Provider.Failure invalid) { rejected = true; }
-        check(rejected);
-        failure(new Wire(401, false, "{\"message\":\"bad pst-secret-novelai\"}"), "http401");
-        check(!log.toString().contains("pst-secret-novelai"));
         System.out.println("ANDROID_EXCHANGE_TESTS_PASSED");
     }
 }

@@ -7,16 +7,10 @@ for (const key of ['textModels','imageModels','credits','book','refine','turn','
 export const phases = {}
 for (const key of ['queue','connect','upload','waiting','headers','receiving','decode','validate','success','error','cancel','interrupted'])
   Object.defineProperty(phases, key, { enumerable: true, get: () => t(`phase.${key}`) })
-const routes = {
-  textModels:'/models?available=true', imageModels:'/images/models', credits:'/credits',
-  chat:'/chat/completions', image:'/images/generations',
-  novelaiImage:{base:'https://image.novelai.net', path:'/ai/generate-image'}
-}
+const routes = {textModels:'/models?available=true',imageModels:'/images/models',credits:'/credits', chat:'/chat/completions',image:'/images/generations'}
 export function endpoint(op) {
   if (!Object.hasOwn(routes,op)) throw new Error('trace')
-  const route=typeof routes[op]==='string'?{path:'/v1'+routes[op]}:routes[op]
-  return {method:op==='chat'||op==='image'||op==='novelaiImage'?'POST':'GET',
-    base:route.base || 'https://api.openuncensored.com', path:route.path}
+  return {method:op==='chat'||op==='image'?'POST':'GET', path:'/v1'+routes[op]}
 }
 const STORE='domolia.trace.v1'
 const LIMIT=50
@@ -27,7 +21,7 @@ const concealed=()=>t('logs.masked')
 export function scrub(value) {
   return String(value)
     .replace(/data:image\/[\w.+-]+;base64,[a-z0-9+/=]+/gi,()=>t('logs.imageOmitted'))
-    .replace(/\b(?:ou|sk|pst)-[\w.-]{5,}/gi,()=>concealed())
+    .replace(/\b(?:ou|sk)-[\w.-]{5,}/gi,()=>concealed())
     .replace(/\bBearer\s+[^\s"',}]+/gi,()=>concealed())
     .replace(/((?:authorization|api[_-]?key|access[_-]?token|password|secret|cookie)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,(_,prefix)=>prefix+concealed())
 }

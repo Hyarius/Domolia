@@ -1,6 +1,6 @@
 import { defaultArt, styles } from './art.js'
 import { e, button, control, icon, nav, slider, field, bubbles, heading } from './parts.js'
-import { rhythms, models, novelaiModels, inputModes, replyIndex } from './story.js'
+import { rhythms, models, inputModes, replyIndex } from './story.js'
 import { t, locale, languageOptions, getLanguage, hasMessage } from './i18n.js'
 
 function row(spec, action, detail, extra='') {
@@ -70,7 +70,6 @@ const fallback = {
   image:['z-image-turbo','qwen-image','qwen-image-3-uncensored','hidream-o1-dev','juggernaut-xl','wai-illustrious','noobai-xl']
 }
 fallback.book = fallback.text
-fallback.novelai = novelaiModels
 export function modelOptions(key, value, ids=fallback[key]) {
   const values = new Set([models[key], ...(ids ?? []), value])
   return [...values].filter(Boolean).map(id=>
@@ -133,10 +132,9 @@ function updatePanel(update={}) {
     <p class="hint">${e(t('settings.updatesPrivacy'))}</p>
   </section>`
 }
-export function settings(db, saved, status, back, catalog={}, update={}, novelaiSaved=false) {
+export function settings(db, saved, status, back, catalog={}, update={}) {
   const art=db.art ?? defaultArt
   const language=getLanguage()
-  const provider=db.imageProvider==='novelai'?'novelai':'openuncensored'
   return `${back?heading(t('settings.title')):`<header class="brand"><h1>${e(t('settings.title'))}</h1></header>`}
   <div class="scroll"><div class="pad stack settings">
     <section class="panel stack">
@@ -146,33 +144,12 @@ export function settings(db, saved, status, back, catalog={}, update={}, novelai
       :button('key',t('settings.enterKey'),'key')}
       <p class="hint">${e(t('settings.keyHint'))}</p>
     </section>
-    <section class="panel stack" id="imageProviderPanel">
-      <h3>${e(t('settings.imageProviderTitle'))}</h3>
-      <label class="field"><span>${e(t('settings.imageProviderLabel'))}</span>
-        <select id="imageProvider">
-          <option value="openuncensored" ${provider==='openuncensored'?'selected':''}>${e(t('settings.imageProviderOpen'))}</option>
-          <option value="novelai" ${provider==='novelai'?'selected':''}>${e(t('settings.imageProviderNovelai'))}</option>
-        </select></label>
-      <p class="hint">${e(t('settings.imageProviderHint'))}</p>
-      ${provider==='novelai' ? `
-        <div id="novelaiStatus" role="status" class="${novelaiSaved?'positive':''}">${e(novelaiSaved?t('settings.novelaiSaved'):t('settings.novelaiMissing'))}</div>
-        ${novelaiSaved ? `<div class="row">${button('novelaiKey',t('settings.replaceNovelaiKey'),'','text')+button('novelaiClear',t('settings.clear'),'','text danger')}</div>`
-          : button('novelaiKey',t('settings.enterNovelaiKey'),'key')}
-        <p class="hint">${e(t('settings.novelaiHint'))}</p>
-        <form id="novelaiOptions" class="stack">
-          ${field('novelaiNegative',t('settings.novelaiNegativeLabel'),db.novelai?.negative || '',500,2,t('settings.novelaiNegativePlaceholder'))}
-          <button type="submit" class="secondary">${e(t('settings.saveNovelai'))}</button>
-        </form>`:''}
-    </section>
     ${button('logs',t('settings.logs'),'list','secondary')}
     ${button('requests',t('settings.requests'),'pages','secondary')}
     <details class="panel"><summary>${e(t('settings.modelsTitle'))}</summary><form id="models" class="stack">
       ${picker('book',t('settings.bookModel'),db.models.book || models.book,catalog.book ?? catalog.text)}
       ${picker('text',t('settings.textModel'),db.models.text,catalog.text)}
       ${picker('image',t('settings.imageModel'),db.models.image,catalog.image)}
-      <p class="hint">${e(t('settings.imageModelHint'))}</p>
-      ${picker('novelai',t('settings.novelaiModel'),db.models.novelai || models.novelai,catalog.novelai)}
-      <p class="hint">${e(t('settings.novelaiModelHint'))}</p>
       <div><p class="hint" id="catalog" role="status">${catalog.text && catalog.image?e(t('settings.catalogLoaded')):e(t('settings.catalogLocal')+(saved?'':t('settings.catalogConnect')))}</p>
       ${saved?button('catalog',t('settings.refreshLists'),'retry','text'):''}</div>
       <p class="hint">${e(t('settings.modelJsonHint'))}</p>
